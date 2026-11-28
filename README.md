@@ -155,7 +155,7 @@ Try it with [samples/sample-paper.pdf](samples/sample-paper.pdf) (regenerate wit
 docker compose up --build
 ```
 
-Then open **http://localhost:8080** in Google Chrome and allow the microphone. The build runs all tests first; if a test fails, the image is not built.
+Then open **http://localhost:8080** in Google Chrome and allow the microphone. The build runs all tests first; if a test fails, the image is not built. The optional AI helper is off unless you pass `GROQ_API_KEY`.
 
 **Without Docker:**
 
@@ -167,6 +167,16 @@ npm run build    # static build in dist/
 ```
 
 Use **Google Chrome** (desktop or Android). Chrome's speech recognition sends audio to an online Google service, so it **needs an internet connection**. Recognition must run on `localhost` or `https` because the microphone needs a secure context.
+
+## Optional AI helper for instructions
+
+The app understands instructions with its own rules first. They run in the browser, need no internet and answer at once. Only when the rules do not understand an instruction is the AI helper asked, for example "could you kindly get rid of under" or "pollution wala word hata do".
+
+- **Off by default.** Without a key the app works exactly as before, and Settings shows "AI helper for instructions: key not set".
+- **Turn it on:** set `GROQ_API_KEY` (free key from console.groq.com). On Vercel: Project → Settings → Environment Variables, then redeploy. With Docker: `GROQ_API_KEY=... docker compose up --build`. Locally: put it in a `.env` file (see `.env.example`). The model is `openai/gpt-oss-20b` by default; change it with `GROQ_MODEL`. An xAI Grok key also works (`XAI_API_KEY`, with `XAI_MODEL`).
+- **Only the instruction is sent, never the answer.** The key stays on the server (`api/intent.js` on Vercel, `server/serve.js` in Docker).
+- **It can only choose a command.** The reply must be one of a fixed list ([shared/aiCommands.js](shared/aiCommands.js)) and is checked twice, on the server and in the browser. Words to change are taken from what the student said, then found in the answer by the app itself.
+- **It can never hold the student up.** If it takes more than 2.5 seconds, fails, or is unsure, the student hears the usual "Sorry, I did not understand". If the student says something else meanwhile, the late reply is ignored.
 
 ## Languages
 
@@ -199,7 +209,7 @@ After submission, **Print answer sheet** and **Print activity log** open Chrome'
 
 ## Testing
 
-`npm test` runs 194 tests, including the full voice flow with a fake recogniser: dictation, editing, multiple choice pick → think → change → lock, review marks, thinking time with no reminders, the timer with compensatory time, and the paper parser on CBSE, NEET, Hindi and Tamil layouts.
+`npm test` runs 203 tests, including the full voice flow with a fake recogniser: dictation, editing, multiple choice pick → think → change → lock, review marks, thinking time with no reminders, the timer with compensatory time, and the paper parser on CBSE, NEET, Hindi and Tamil layouts.
 
 ## How this was built
 

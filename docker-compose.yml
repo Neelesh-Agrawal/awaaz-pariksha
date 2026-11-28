@@ -4,4 +4,8 @@ services:
     image: awaaz-pariksha
     ports:
       - "8080:80"
+    environment:
+      # Optional. Leave empty and the app works with its own rules ("AI helper: key not set").
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
     restart: unless-stopped

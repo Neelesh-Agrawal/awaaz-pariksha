@@ -662,3 +662,71 @@ describe('"stop" inside an answer is answer text', () => {
     expect(e.state.mode).toBe('LISTENING_FOR_COMMAND');
   });
 });
+
+describe('AI helper for instructions the rules do not understand', () => {
+  const fakeAi = (reply, ms = 300) => {
+    const ai = { enabled: true, lastMs: ms, calls: [] };
+    ai.ask = (text, ctx) => {
+      ai.calls.push({ text, ctx });
+      return new Promise((r) => setTimeout(() => r(typeof reply === 'function' ? reply(text) : reply), ms));
+    };
+    return ai;
+  };
+
+  async function written(e, hear) {
+    await hear('English');
+    await hear('Start exam');
+    await hear('plants make food under sunlight');
+    await hear('stop');
+  }
+
+  it('is not asked when the rules already understand (no delay for normal commands)', async () => {
+    const { e, hear } = await setup();
+    e.ai = fakeAi(null);
+    await written(e, hear);
+    await hear('read it back');
+    expect(e.ai.calls).toHaveLength(0);
+  });
+
+  it('turns an unusual edit into a command, and only the instruction is sent', async () => {
+    const { e, hear } = await setup();
+    const { getSentences } = await import('./sentences.js');
+    e.ai = fakeAi({ type: 'REMOVE_WORDS', words: 'under' });
+    await written(e, hear);
+    await hear('could you kindly get rid of under');
+    expect(e.ai.calls).toHaveLength(1);
+    expect(JSON.stringify(e.ai.calls[0])).not.toContain('plants make food');
+    expect(getSentences(e.state.answers[0])[0]).toBe('plants make food sunlight');
+    expect(e.state.understood).toContain('(AI)');
+  });
+
+  it('says the normal "did not understand" message when the AI is unsure, slow or offline', async () => {
+    const { e, hear } = await setup();
+    e.ai = fakeAi(null);
+    await written(e, hear);
+    const before = JSON.stringify(e.state.answers[0]);
+    await hear('banana helicopter');
+    expect(e.state.prompt).toContain('did not understand');
+    expect(JSON.stringify(e.state.answers[0])).toBe(before);
+  });
+
+  it('drops a late reply when the student has already said something else', async () => {
+    const { e, hear } = await setup();
+    e.ai = fakeAi({ type: 'NEXT' }, 3000);
+    await written(e, hear);
+    const at = e.state.current;
+    await hear('banana helicopter'); // AI still thinking after 1 s
+    await hear('read it back'); // understood by rules at once
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(e.state.current).toBe(at);
+  });
+
+  it('works with no key at all: everything behaves as before', async () => {
+    const { e, hear } = await setup();
+    e.ai = { enabled: false, ask: vi.fn() };
+    await written(e, hear);
+    await hear('banana helicopter');
+    expect(e.ai.ask).not.toHaveBeenCalled();
+    expect(e.state.prompt).toContain('did not understand');
+  });
+});

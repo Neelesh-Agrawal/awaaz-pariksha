@@ -189,6 +189,9 @@ export class ExamEngine {
       onStatus: (s) => this.set({ mic: s }),
       onVoices: (v) => this.set({ voicesLoaded: v.length }),
     });
+    // Optional AI helper (set by the app): asked only when the rules do not understand an instruction.
+    this.ai = null;
+    this.aiSeq = 0;
     this.io.rate = this.state.settings.rate;
     this.io.voiceEnabled = this.state.settings.voice;
     this.io.processLocally = !!this.state.settings.onDevice;
@@ -518,14 +521,48 @@ export class ExamEngine {
       cmd = parseCommandAlternatives(alts, s.lang, { strict: true }) || (yn ? { type: yn === 'yes' ? 'CONFIRM' : 'TRY_AGAIN' } : null);
     }
     if (!cmd) cmd = this.understand(text, alts);
-    this.set({ understood: describeCommand(cmd) || '—' });
-    this.log('instruction', { heard: text, understood: cmd ? describeCommand(cmd) : null });
-    if (!cmd) {
-      this.earcon('error');
-      return this.say(this.m('instrUnknown'), mode === MODE.SPEAKING ? this.home() : mode);
-    }
-    if (mode === MODE.DICTATING) return this.dictationInstruction(cmd, text);
-    this.command(cmd, 'voice');
+    const run = (c, how) => {
+      this.set({ understood: describeCommand(c) ? `${describeCommand(c)}${how === 'ai' ? ' (AI)' : ''}` : '—' });
+      this.log('instruction', { heard: text, understood: c ? describeCommand(c) : null, by: c ? how : null });
+      if (!c) {
+        this.earcon('error');
+        return this.say(this.m('instrUnknown'), mode === MODE.SPEAKING ? this.home() : mode);
+      }
+      if (mode === MODE.DICTATING) return this.dictationInstruction(c, text);
+      this.command(c, 'voice');
+    };
+    if (cmd || mode === MODE.CONFIRMING) return run(cmd, 'rules');
+    this.askAi(text, mode, (c) => run(c, 'ai'));
+  }
+
+  /**
+   * The rules did not understand. If the AI helper is on, ask it (a fraction of a second);
+   * otherwise, or if it is slow, offline or unsure, carry on exactly as before.
+   * Only the instruction words are sent, never the answer.
+   */
+  askAi(text, mode, done) {
+    if (!this.ai?.enabled || !this.state.started) return done(null);
+    const seq = ++this.aiSeq;
+    const i = this.state.current;
+    const mcq = !this.state.submitted && this.isMcq();
+    const ctx = {
+      mcq,
+      options: mcq ? this.optionTexts(i).length : 0,
+      questions: this.state.answers.length,
+      recording: mode === MODE.DICTATING,
+      editing: !!this.inEditor,
+      lang: this.state.lang,
+    };
+    this.set({ understood: '…' });
+    this.ai.ask(text, ctx).then(
+      (cmd) => {
+        // The student said something else meanwhile, or moved on: drop this reply.
+        if (seq !== this.aiSeq || this.state.current !== i) return;
+        this.log('ai_helper', { heard: text, understood: cmd ? describeCommand(cmd) : null, ms: this.ai.lastMs });
+        done(cmd);
+      },
+      () => seq === this.aiSeq && done(null),
+    );
   }
 
   /** An instruction given while recording an answer. */
@@ -565,6 +602,7 @@ export class ExamEngine {
     const s = this.state;
     alts = alts && alts.length ? alts : [text];
     if (s.mode === MODE.SPEAKING || s.mode === MODE.IDLE) return;
+    this.aiSeq++; // anything newly said makes a pending AI reply out of date
     this.set({ lastHeard: text, interim: '' });
     if (!text.trim()) return this.recognitionFailure('empty_transcript');
     this.silencePrompted = false;
@@ -625,6 +663,14 @@ export class ExamEngine {
       cmd = cmd || parseCommandAlternatives(alts, s.lang);
     } else {
       cmd = this.understand(text, alts);
+      if (!cmd && s.mode !== MODE.SUBMITTED) {
+        const mode = s.mode;
+        return this.askAi(text, mode, (c) => {
+          this.set({ understood: c ? `${describeCommand(c)} (AI)` : '—' });
+          if (!c) return this.unknown();
+          this.command(c, 'voice');
+        });
+      }
     }
     this.set({ understood: describeCommand(cmd) || '—' });
     if (!cmd) return this.unknown();

@@ -6,9 +6,15 @@ import { OPTION_LETTERS } from './data/questions.js';
 import { VoiceOrb } from './components/VoiceOrb.jsx';
 import { TeacherSetup, ExamReadiness } from './components/TeacherSetup.jsx';
 import { Clock, Flag, Lock, Unlock, Check, Mic } from './components/Icons.jsx';
+import { createAiHelper } from './lib/aiIntent.js';
 
 const engine = new ExamEngine();
 if (typeof window !== 'undefined') window.__awaaz = engine; // handy for debugging in DevTools
+
+// Optional AI helper for instructions the rules do not understand. Off when no key is set.
+engine.ai = createAiHelper();
+engine.set({ aiStatus: 'checking' });
+engine.ai.check().then((status) => engine.set({ aiStatus: status }));
 
 const SHORTCUTS = {
   S: { type: 'START_ANSWER' },
@@ -1033,6 +1039,8 @@ function HelpPanel({ t }) {
   );
 }
 
+const AI_LABEL = { checking: 'checking…', on: 'on', 'key not set': 'key not set', unavailable: 'not available (offline)' };
+
 function Settings({ s }) {
   const st = s.settings;
   const RATES = [0.6, 0.75, 0.9, 0.95, 1.05, 1.2, 1.35, 1.5];
@@ -1074,6 +1082,9 @@ function Settings({ s }) {
             {!RATES.includes(st.rate) && <option value={st.rate}>{st.rate}×</option>}
           </select>
         </label>
+        <p className="small">
+          AI helper for instructions: <strong>{AI_LABEL[s.aiStatus] || s.aiStatus}</strong>. It is asked only when the app does not understand an instruction. It gets only the instruction, never the answer.
+        </p>
         <button type="button" className="btn ghost" onClick={() => window.confirm('Delete all saved answers and the activity log and start over?') && engine.reset()}>
           Start over (delete saved answers)
         </button>
