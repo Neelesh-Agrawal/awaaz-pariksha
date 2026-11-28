@@ -9,3 +9,7 @@ dist
 
 .vercel
 !.env.example
+
+# deck drafts stay local until final
+*.pdf
+!samples/*.pdf

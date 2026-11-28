@@ -1,8 +1,10 @@
 # Awaaz Pariksha (आवाज़ परीक्षा · ஆவாஸ் பரீக்ஷா)
 
-A voice-first **practice** exam app for blind and low-vision students in India. Students hear each question, answer by voice (written answers are dictated; multiple-choice questions are answered by picking an option and then locking it), review and edit sentence by sentence, mark questions for review, submit, and print an answer sheet. They don't need sight, typing or a human scribe to do any of this.
+A voice-first **practice** exam app for blind and low-vision students in India. Students hear each question, answer by voice (written answers are dictated; multiple-choice questions are answered by picking an option and then locking it), hear it read back and fix it by naming words ("change biogas to biofuel", "delete under"), mark questions for review, submit, and print an answer sheet. They don't need sight, typing or a human scribe to do any of this.
 
 > **This is not an officially approved examination platform.** It is a practice prototype.
+
+**Quick start:** `docker compose up`, then open http://localhost:8080 in Google Chrome. No keys needed; the optional AI helper is described under [Environment variables](#environment-variables). Live: https://awaaz-pariksha.vercel.app
 
 ## How a student uses it (v1, agreed in [PLAN.md](PLAN.md))
 
@@ -152,10 +154,27 @@ Try it with [samples/sample-paper.pdf](samples/sample-paper.pdf) (regenerate wit
 **With Docker (no keys or accounts needed):**
 
 ```bash
-docker compose up --build
+docker compose up
 ```
 
-Then open **http://localhost:8080** in Google Chrome and allow the microphone. The build runs all tests first; if a test fails, the image is not built. The optional AI helper is off unless you pass `GROQ_API_KEY`.
+Then open **http://localhost:8080** in Google Chrome and allow the microphone. The first run builds the image and runs all tests; if a test fails, the image is not built. After changing the code, use `docker compose up --build`.
+
+### Environment variables
+
+All are optional. With none set, the whole app works; the AI helper shows "key not set" in Settings.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `GROQ_API_KEY` | not set | Turns on the AI helper for instructions the rules do not understand. Free key: console.groq.com/keys |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` | Groq model for the AI helper |
+| `GROQ_BACKUP_MODEL` | `openai/gpt-oss-120b` | Used when the first model is busy (free-tier limit). Set it empty to turn it off |
+| `XAI_API_KEY` | not set | Use an xAI Grok key instead of Groq |
+| `XAI_MODEL` | `grok-3-mini` | xAI model |
+| `PORT` | `80` inside the container | Port of the Node server; Compose maps it to 8080 |
+
+To set them for Docker, copy `.env.example` to `.env` and fill it in; `docker compose up` reads it. On Vercel, add them under Project → Settings → Environment Variables.
+
+Speech recognition and speech output use the browser's own Web Speech API, so they need no key.
 
 **Without Docker:**
 
