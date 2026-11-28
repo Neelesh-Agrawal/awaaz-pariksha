@@ -91,7 +91,7 @@ export function buildSystemPrompt() {
   return `Map a blind student's spoken instruction (from speech recognition: may be misheard, Hinglish, Hindi or Tamil) to ONE command of a voice exam app. If unsure, NONE.
 ${list}
 Rules: copy from/to/words/anchor/text exactly as said, same script; never translate, correct or invent. Leave out filler like "the word", "wala", "ko", "please". "2"/"too" between words = "to". Options: A=1 B=2 C=3 D=4 ("be"=B, "see"=C). SUBMIT or CLEAR_ANSWER only if clearly asked. Unused fields null.
-Examples: "swap biogas with biofuel" {"type":"REPLACE_WORD","from":"biogas","to":"biofuel"} | "under wala word hata do" {"type":"REMOVE_WORDS","words":"under"} | "put sunlight after using" {"type":"ADD_AFTER_TEXT","anchor":"using","text":"sunlight"} | "the second one is right" {"type":"SELECT_OPTION","n":2} | "the sky is blue" {"type":"NONE"}`;
+Examples: "swap biogas with biofuel" {"type":"REPLACE_WORD","from":"biogas","to":"biofuel"} | "under wala word hata do" {"type":"REMOVE_WORDS","words":"under"} | "put sunlight after using" {"type":"ADD_AFTER_TEXT","anchor":"using","text":"sunlight"} | "that was wrong, put it back how it was" {"type":"UNDO"} | "the second one is right" {"type":"SELECT_OPTION","n":2} | "the sky is blue" {"type":"NONE"}`;
 }
 
 const STR = { type: ['string', 'null'] };
