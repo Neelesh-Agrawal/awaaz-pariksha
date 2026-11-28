@@ -88,30 +88,10 @@ export function validateAiCommand(raw, ctx = {}) {
 
 export function buildSystemPrompt() {
   const list = Object.entries(AI_COMMANDS).map(([k, v]) => `${k}: ${v}`).join('\n');
-  return `You turn one spoken instruction from a blind student, taken during a voice exam app, into ONE command.
-The speech came from a speech recogniser, so it may be misheard, informal, Hinglish, Hindi or Tamil.
-Choose the command the student most likely meant. If it is not clearly one of these, answer NONE.
-
-Commands:
+  return `Map a blind student's spoken instruction (from speech recognition: may be misheard, Hinglish, Hindi or Tamil) to ONE command of a voice exam app. If unsure, NONE.
 ${list}
-
-Rules:
-- Copy words for "from", "to", "words", "anchor" and "text" exactly as the student said them, in the same script. Never translate, correct or invent them.
-- "to", "2", "too", "two" between two words usually mean "to" in "change X to Y".
-- Option letters: A=1, B=2, C=3, D=4, E=5, F=6. Misheard letters: "be"/"bee"=B, "see"/"sea"=C, "dee"=D.
-- Never pick SUBMIT or CLEAR_ANSWER unless the student clearly asks for it.
-- Fields that a command does not use are null.
-
-Examples:
-"can you please swap biogas with biofuel" -> {"type":"REPLACE_WORD","from":"biogas","to":"biofuel"}
-"get rid of the word under" -> {"type":"REMOVE_WORDS","words":"under"}
-"put sunlight just after using" -> {"type":"ADD_AFTER_TEXT","anchor":"using","text":"sunlight"}
-"pollution wala word hata do" -> {"type":"REMOVE_WORDS","words":"pollution"}
-"मुझे सवाल फिर से सुनना है" -> {"type":"REPEAT_QUESTION"}
-"I am going with the second one" -> {"type":"SELECT_OPTION","n":2}
-"yes that one is final, freeze it" -> {"type":"LOCK_CHOICE"}
-"hmm what was I writing" -> {"type":"READ_ANSWER"}
-"the sky is blue" -> {"type":"NONE"}`;
+Rules: copy from/to/words/anchor/text exactly as said, same script; never translate, correct or invent. Leave out filler like "the word", "wala", "ko", "please". "2"/"too" between words = "to". Options: A=1 B=2 C=3 D=4 ("be"=B, "see"=C). SUBMIT or CLEAR_ANSWER only if clearly asked. Unused fields null.
+Examples: "swap biogas with biofuel" {"type":"REPLACE_WORD","from":"biogas","to":"biofuel"} | "under wala word hata do" {"type":"REMOVE_WORDS","words":"under"} | "put sunlight after using" {"type":"ADD_AFTER_TEXT","anchor":"using","text":"sunlight"} | "the second one is right" {"type":"SELECT_OPTION","n":2} | "the sky is blue" {"type":"NONE"}`;
 }
 
 const STR = { type: ['string', 'null'] };

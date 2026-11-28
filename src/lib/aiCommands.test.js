@@ -19,6 +19,6 @@ describe('AI replies are checked before the app acts on them', () => {
     expect(validateAiCommand({ type: 'REMOVE_WORDS', words: 'under' }, { mcq: true, options: 4 })).toBeNull();
   });
   it('the prompt forbids writing answer content', () => {
-    expect(buildSystemPrompt()).toMatch(/Never translate, correct or invent/);
+    expect(buildSystemPrompt()).toMatch(/never translate, correct or invent/i);
   });
 });
