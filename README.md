@@ -6,7 +6,7 @@ A voice-first **practice** exam app for blind and low-vision students in India. 
 
 **Testing:** see [TESTING.md](TESTING.md).
 
-**Quick start:** `docker compose up`, then open http://localhost:8080 in Google Chrome. No keys needed; the optional AI helper is described under [Environment variables](#environment-variables). Live: https://awaaz-pariksha.vercel.app
+**Quick start:** `docker compose up`, then open http://localhost:8080 in Google Chrome. No keys needed; the optional AI helper is described under [Environment variables](#environment-variables). Live: https://awaaz-pariksha.vercel.app · Demo video: https://youtu.be/TOlTdddZ960
 
 ## How a student uses it (v1, agreed in [PLAN.md](PLAN.md))
 
