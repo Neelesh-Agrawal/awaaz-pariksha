@@ -18,13 +18,15 @@ Every line you say below was run through the app's exam engine. The text after *
 
 ---
 
-## 0:00 – 0:20 · The problem
+## 0:00 – 0:25 · Who you are, and the problem
 
-*Talk over the home screen. Don't speak to the app yet.*
+*Talk over the home screen. Don't speak to the app yet. Keep this part quick; the demo is what counts.*
 
-> "In India, a blind student writes an exam by dictating to a scribe. Finding a scribe is hard, the family often pays, and the student can never check what was actually written. Awaaz Pariksha lets the student hear the paper, answer by voice, and check and fix every word themselves."
+> "Hello, I'm Neelesh Agrawal. I've built a prototype of Awaaz Pariksha, a voice-first app that lets blind and low-vision students practise for exams and take tests on their own."
 
-## 0:20 – 0:35 · Start
+> "In India, a blind student writes an exam by dictating to a scribe. Finding a scribe is hard, the family often pays, and the student can never check what was actually written. Awaaz Pariksha lets the student hear the paper, answer by voice, and check and fix every word themselves. Let me show you."
+
+## 0:25 – 0:38 · Start
 
 Press any key. The app gives its welcome and asks for a language.
 
@@ -35,7 +37,7 @@ Press any key. The app gives its welcome and asks for a language.
 
 **Point out:** recording starts by itself, and the status strip turns red (Recording).
 
-## 0:35 – 1:05 · Answer by speaking
+## 0:38 – 1:05 · Answer by speaking
 
 Speak two sentences. Pause between them, not inside them.
 
