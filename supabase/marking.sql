@@ -50,3 +50,31 @@ begin
 end $$;
 revoke execute on function student_results(uuid, text) from public;
 grant execute on function student_results(uuid, text) to anon, authenticated;
+
+-- Fix (migration marking_waiting): published results show "waiting" for a student whose marks are not all settled.
+create or replace function student_results(attempt_id uuid, token text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare a attempts; t tests; qs jsonb; n int;
+begin
+  a := student_check(attempt_id, token);
+  select * into t from tests where id = a.test_id;
+  if a.submitted_at is null then
+    return jsonb_build_object('status', 'not_submitted', 'title', t.title);
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'question_no', m.question_no,
+      'text', t.questions -> (m.question_no - 1) ->> 'text',
+      'max', (t.questions -> (m.question_no - 1) ->> 'marks')::numeric,
+      'marks', coalesce(m.teacher_marks, m.ai_marks),
+      'feedback', coalesce(nullif(m.comment, ''), m.ai_detail ->> 'feedback', '')
+    ) order by m.question_no), '[]'::jsonb), count(*)
+  into qs, n
+  from marks m where m.attempt_id = a.id and m.status in ('approved', 'changed');
+  if t.results_published_at is null or n = 0 or n < jsonb_array_length(coalesce(t.questions, '[]'::jsonb)) then
+    return jsonb_build_object('status', 'waiting', 'title', t.title, 'seal', upper(left(a.head_hash, 8)));
+  end if;
+  return jsonb_build_object('status', 'published', 'title', t.title, 'seal', upper(left(a.head_hash, 8)),
+    'total_marks', t.total_marks, 'questions', qs);
+end $$;
+revoke execute on function student_results(uuid, text) from public;
+grant execute on function student_results(uuid, text) to anon, authenticated;

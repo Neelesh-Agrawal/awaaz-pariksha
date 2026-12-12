@@ -135,3 +135,13 @@
 .t-missed { margin-top: 18px; padding: 14px 16px; border-radius: 10px; background: var(--amber-bg); border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent); }
 .t-missed h3 { font-size: 1rem; margin-bottom: 6px; color: var(--amber); }
 .t-missed ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+
+/* the student's voice */
+.t-rec { display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px; background: var(--recording-bg); border: 1px solid color-mix(in srgb, var(--recording) 20%, transparent); }
+.t-rec-title { font-weight: 700; color: var(--recording-ink); }
+.t-rec-clip { display: grid; gap: 6px; }
+.t-rec-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.t-rec-bar audio { height: 36px; max-width: 100%; }
+.t-rec-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.t-rec-parts button { border: 1px solid color-mix(in srgb, var(--recording) 30%, transparent); background: var(--paper); color: var(--recording-ink); border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: .85rem; cursor: pointer; font-variant-numeric: tabular-nums; }
+.t-rec-parts button:hover { background: var(--paper-2); }

@@ -56,6 +56,10 @@ export function studentView(test, attempt, rows) {
   const seal = attempt.head_hash ? attempt.head_hash.slice(0, 8).toUpperCase() : null;
   if (!attempt.submitted_at) return { status: 'not_submitted', title: test.title };
   if (!test.results_published_at) return { status: 'waiting', title: test.title, seal };
+  // Published, but this student's marks are not all settled yet (for example a late submission).
+  const qCount = (test.questions || []).length;
+  const done = rows.filter((r) => r.status === 'approved' || r.status === 'changed');
+  if (!done.length || (qCount && done.length < qCount)) return { status: 'waiting', title: test.title, seal };
   return {
     status: 'published',
     title: test.title,

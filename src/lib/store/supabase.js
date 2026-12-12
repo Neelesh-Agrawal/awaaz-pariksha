@@ -153,6 +153,24 @@ export async function createSupabaseStore(url, anonKey) {
       fail(error, 'Reading the log');
       return data || [];
     },
+    async listAudio(attemptId) {
+      const { data, error } = await sb.from('audio_clips').select('*').eq('attempt_id', attemptId).order('question_no').order('created_at').order('sentence_no');
+      fail(error, 'Reading recordings');
+      return data || [];
+    },
+    async audioBlob(path) {
+      const { data, error } = await sb.storage.from('audio').download(path);
+      if (error) return null;
+      return data;
+    },
+    /** Deletes this school's recordings that are past their 30 days (the log keeps their hashes). */
+    async cleanupAudio() {
+      const { data } = await sb.from('audio_clips').select('path').lt('delete_after', new Date().toISOString()).limit(500);
+      const paths = [...new Set((data || []).map((r) => r.path))];
+      if (!paths.length) return 0;
+      await sb.storage.from('audio').remove(paths);
+      return paths.length;
+    },
     async listMarks(attemptIds) {
       if (!attemptIds.length) return [];
       const { data, error } = await sb.from('marks').select('*').in('attempt_id', attemptIds);

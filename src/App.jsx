@@ -223,6 +223,11 @@ export default function App() {
                 {s.submitted && s.seal ? `Sealed ${s.seal.slice(0, 4)} ${s.seal.slice(4)}` : s.syncStatus === 'offline' ? 'Offline: saved on this device' : s.syncStatus === 'saved' ? 'Saved to school' : 'Connecting…'}
               </p>
             )}
+            {s.setup.attemptId && s.recState && !String(s.recState).startsWith('unavailable') && !String(s.recState).startsWith('off') && (
+              <p className={`sync-chip rec ${s.recState === 'recording' && s.mode === 'DICTATING' ? 'live' : ''}`} title="Your voice is recorded while you answer, so your teacher can hear your own words. Recordings are deleted after 30 days.">
+                {String(s.recState).startsWith('not saved') ? 'Recording not saved' : 'Voice recorded'}
+              </p>
+            )}
             {secsLeft !== null && (
               <p className={`timer ${secsLeft <= 300 ? 'warn' : ''} ${secsLeft <= 60 ? 'urgent' : ''}`} role="timer" aria-label={`${t.timeLeft}: ${fmtTime(secsLeft)}`}>
                 <Clock size={18} /> {fmtTime(secsLeft)}

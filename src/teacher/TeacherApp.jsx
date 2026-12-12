@@ -13,6 +13,7 @@ import { fileToText } from '../lib/pdfText.js';
 import { OPTION_LETTERS } from '../data/questions.js';
 import { answerText } from '../lib/sentences.js';
 import { totalOf } from '../../shared/markAgent.js';
+import { sha256Hex } from '../lib/audioStore.js';
 import { teacherCommand, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen } from '../student/voice.js';
@@ -124,6 +125,10 @@ export default function TeacherApp() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { reload().catch((e) => say(e.message)); }, [reload, route, say]);
+  // Recordings older than 30 days are deleted when the school's dashboard opens.
+  useEffect(() => {
+    if (store && me && store.cleanupAudio) store.cleanupAudio().catch(() => {});
+  }, [store, me]);
 
   // ── voice: listen once, act, say what happened ──
   const voiceRun = useRef(0);
@@ -705,6 +710,83 @@ function AnswerText({ text, quotes }) {
   );
 }
 
+
+/** The student's own voice for one question: each clip, checked against its sealed hash. */
+function Recordings({ store, clips }) {
+  const [loaded, setLoaded] = useState({});
+  const players = useRef({});
+  const paths = [...new Set(clips.map((c) => c.path))];
+  useEffect(() => {
+    let alive = true;
+    const urls = [];
+    (async () => {
+      for (const path of paths) {
+        try {
+          const blob = await store.audioBlob(path);
+          if (!blob) {
+            if (alive) setLoaded((l) => ({ ...l, [path]: { gone: true } }));
+            continue;
+          }
+          const url = URL.createObjectURL(blob);
+          urls.push(url);
+          const hash = await sha256Hex(blob);
+          const want = clips.find((c) => c.path === path)?.sha256;
+          if (alive) setLoaded((l) => ({ ...l, [path]: { url, ok: hash === want } }));
+        } catch {
+          if (alive) setLoaded((l) => ({ ...l, [path]: { gone: true } }));
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [store, paths.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!paths.length) return null;
+  const playAt = (path, ms) => {
+    const el = players.current[path];
+    if (!el) return;
+    el.currentTime = Math.max(0, (ms - 700) / 1000); // a little before, so the first word is not cut
+    el.play().catch(() => {});
+  };
+  const mmss = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+  return (
+    <div className="t-rec">
+      <p className="t-rec-title">The student's voice <span className="muted">· {paths.length} {paths.length === 1 ? 'recording' : 'recordings'}</span></p>
+      {paths.map((path) => {
+        const st = loaded[path];
+        const parts = clips.filter((c) => c.path === path && c.sentence_no > 0);
+        const expires = clips.find((c) => c.path === path)?.delete_after;
+        return (
+          <div key={path} className="t-rec-clip">
+            {st?.gone ? (
+              <p className="muted small">{expires && Date.parse(expires) < Date.now() ? 'Deleted after 30 days. Its hash stays in the log.' : 'This recording could not be loaded.'}</p>
+            ) : st?.url ? (
+              <>
+                <div className="t-rec-bar">
+                  <audio controls preload="metadata" src={st.url} ref={(el) => { players.current[path] = el; }} />
+                  {st.ok ? <span className="ui-pill good plain" title="The file's SHA-256 matches the hash sealed in the log">Matches its seal</span> : <span className="ui-pill warn plain">Hash does not match</span>}
+                </div>
+                {parts.length > 0 && (
+                  <ul className="t-rec-parts">
+                    {parts.map((c) => (
+                      <li key={`${c.sentence_no}-${c.start_ms}`}>
+                        <button type="button" onClick={() => playAt(path, c.start_ms)} aria-label={`Play sentence ${c.sentence_no}, from ${mmss(c.start_ms)}`}>▶ Sentence {c.sentence_no} · {mmss(c.start_ms)}</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <p className="muted small">Loading the recording…</p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function MarkReview({ store, testId, attemptId, data, say, reload }) {
   const [sub, setSub] = useState(undefined);
   const [student, setStudent] = useState(null);
@@ -712,12 +794,14 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [draft, setDraft] = useState({});
+  const [clips, setClips] = useState([]);
   const t = data.tests.find((x) => x.id === testId);
   const a = data.attempts.find((x) => x.id === attemptId);
   useEffect(() => {
     if (!a) return;
     store.getSubmission(attemptId).then(setSub).catch((e) => setMsg(e.message));
     store.listEvents?.(attemptId).then(setEvents).catch(() => {});
+    store.listAudio?.(attemptId).then(setClips).catch(() => {});
     if (t?.class_id) store.listStudents(t.class_id).then((ss) => setStudent(ss.find((s) => s.id === a.student_id) || null));
   }, [store, attemptId, a?.id, t?.class_id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data.loaded || sub === undefined) return <p className="muted">{msg || 'Loading…'}</p>;
@@ -822,6 +906,7 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
               ) : (
                 <AnswerText text={answers[i]} quotes={(det.points || []).map((p) => p.evidence).filter(Boolean)} />
               )}
+              <Recordings store={store} clips={clips.filter((c) => c.question_no === n)} />
 
               {(det.points || []).length > 0 && (
                 <table className="t-table t-points">

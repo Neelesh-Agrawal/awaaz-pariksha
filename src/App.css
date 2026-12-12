@@ -437,3 +437,7 @@ textarea { width: 100%; resize: vertical; line-height: 1.5; }
 .sync-chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .sync-chip.on { color: var(--green); border-color: color-mix(in srgb, var(--green) 35%, transparent); background: var(--green-bg); }
 .sync-chip.off { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 35%, transparent); background: var(--amber-bg); }
+.sync-chip.rec { color: var(--recording-ink); border-color: color-mix(in srgb, var(--recording) 30%, transparent); background: var(--recording-bg); }
+.sync-chip.rec.live::before { animation: rec-blink 1.2s ease-in-out infinite; }
+@keyframes rec-blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .sync-chip.rec.live::before { animation: none; } }

@@ -110,5 +110,8 @@ describe('marks rules', () => {
     const v = studentView({ ...test, results_published_at: 'now' }, attempt, rows);
     expect(v).toMatchObject({ status: 'published', seal: 'ABCDEF01' });
     expect(v.questions.map((q) => q.marks)).toEqual([3, 2]);
+    // Published, but a late student's marks are not settled yet: still waiting.
+    expect(studentView({ ...test, results_published_at: 'now' }, attempt, mergeAi([], 'a2', sugg)).status).toBe('waiting');
+    expect(studentView({ ...test, results_published_at: 'now' }, attempt, []).status).toBe('waiting');
   });
 });

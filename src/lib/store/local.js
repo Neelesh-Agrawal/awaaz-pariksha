@@ -3,6 +3,7 @@
 // Supabase store, so screens do not care which one they talk to.
 
 import { mergeAi, teacherSet, approveAll } from './marksLogic.js';
+import { getClip } from '../audioStore.js';
 
 const KEY = 'awaazPariksha.platform.v1';
 
@@ -193,6 +194,15 @@ export function createLocalStore(storage = globalThis.localStorage) {
     async listEvents(attemptId) {
       const a = readAttempts()[attemptId];
       return (a?.events || []).map(({ seq, kind, at, hash, prev }) => ({ seq, kind, at, hash, prev_hash: prev }));
+    },
+    async listAudio(attemptId) {
+      return (readAttempts()[attemptId]?.audio || []).slice().sort((x, y) => x.question_no - y.question_no || String(x.created_at).localeCompare(String(y.created_at)) || x.sentence_no - y.sentence_no);
+    },
+    async audioBlob(path) {
+      return getClip(path);
+    },
+    async cleanupAudio() {
+      return 0;
     },
     async listMarks(attemptIds) {
       const ids = new Set(attemptIds);

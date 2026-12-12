@@ -4,6 +4,7 @@
 // answers on submit, reading the seal code aloud. Practice (#/practice) stays fully offline.
 import { MODE } from '../lib/engine.js';
 import { getStudentBackend, loadSession, saveSession, secondsLeft } from '../lib/student/session.js';
+import { attachRecorder } from './recorder.js';
 
 const SAVE_DELAY_MS = 1500;
 const HARD_STOP_GRACE_MS = 15000;
@@ -21,6 +22,9 @@ export function attachTestSession(engine, hash = window.location.hash) {
 
   if (engine.state.setup.attemptId !== s.attempt_id) {
     engine.applySetup({ title: s.title, questions: s.questions, durationMin: s.duration_min, extraTime: s.extra_time, lang: s.language });
+    // A different attempt (another student on this device, or a new test with the same paper):
+    // start from a clean answer sheet. The server copy, if any, is restored below.
+    engine.reset();
     engine.set({ setup: { ...engine.state.setup, attemptId: s.attempt_id } });
   }
 
@@ -130,6 +134,13 @@ export function attachTestSession(engine, hash = window.location.hash) {
       if (/session not valid/i.test(e.message)) saveSession(null);
     }
     backend = b;
+    // Grounding: record each stretch of dictation and seal its hash into the log.
+    if (b.audio && !engine.state.submitted) {
+      attachRecorder(engine, {
+        upload: (clip) => b.audio(s.attempt_id, s.token, clip),
+        onState: (recState) => engine.set({ recState }),
+      });
+    }
   });
 
   return { session: s };

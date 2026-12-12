@@ -4,6 +4,7 @@
 import { createLocalStore } from '../store/local.js';
 import { isDemo } from '../demoMode.js';
 import { studentView } from '../store/marksLogic.js';
+import { putClip } from '../audioStore.js';
 
 const SESSION_KEY = 'awaazPariksha.studentSession.v1';
 const LOCAL_ATTEMPTS = 'awaazPariksha.localAttempts.v1';
@@ -140,6 +141,25 @@ function localBackend(storage = globalThis.localStorage) {
       }
       return { head_hash: a.head_hash, seal: a.head_hash.slice(0, 8).toUpperCase() };
     },
+    /** A recording of one stretch of dictation, kept in this browser. */
+    async audio(attemptId, token, clip) {
+      check(attemptId, token);
+      const path = `${attemptId}/q${clip.q}-${Date.now()}.${clip.ext}`;
+      await putClip(path, clip.blob);
+      // Read the attempt again after the await, so a save made meanwhile is not lost.
+      const { all, a } = check(attemptId, token);
+      a.audio = a.audio || [];
+      const rows = clip.pieces.length ? clip.pieces : [{ n: 0, from: 0, to: clip.ms }];
+      const at = new Date().toISOString();
+      for (const p of rows) a.audio.push({ question_no: clip.q, sentence_no: p.n, start_ms: p.from, end_ms: p.to, path, sha256: clip.sha256, created_at: at, delete_after: new Date(Date.now() + 30 * 864e5).toISOString() });
+      let chained = false;
+      if (!a.submitted_at) {
+        await addEvent(a, 'audio', { q: clip.q, path, sha256: clip.sha256, ms: clip.ms });
+        chained = true;
+      }
+      writeA(all);
+      return { ok: true, chained };
+    },
     async results(attemptId, token) {
       const { a } = check(attemptId, token);
       const t = await store.getTest(a.test_id);
@@ -167,6 +187,12 @@ async function onlineBackend(url, key) {
     resume: (attemptId, token) => call('student_resume', { attempt_id: attemptId, token }),
     submit: (attemptId, token, data) => call('student_submit', { attempt_id: attemptId, token, data: data || {} }),
     results: (attemptId, token) => call('student_results', { attempt_id: attemptId, token }),
+    async audio(attemptId, token, clip) {
+      const path = `${attemptId}/q${clip.q}-${Date.now()}.${clip.ext}`;
+      const { error } = await sb.storage.from('audio').upload(path, clip.blob, { contentType: clip.blob.type || 'audio/webm', upsert: false });
+      if (error) throw new Error(error.message);
+      return call('student_audio', { attempt_id: attemptId, token, question_no: clip.q, path, sha256: clip.sha256, duration_ms: Math.round(clip.ms), pieces: clip.pieces });
+    },
   };
 }
 
