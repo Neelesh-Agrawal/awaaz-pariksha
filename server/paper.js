@@ -64,6 +64,12 @@ export async function handlePaper(method, body, env = process.env, fetchImpl = f
         continue;
       }
       const paper = validatePaper(raw, input);
+      // Marks that do not add up: ask once more, saying exactly what was wrong.
+      const totalWarn = paper.warnings.find((w) => w.kind === 'total');
+      if (totalWarn && !body?.retried) {
+        const again = await handlePaper('POST', { ...body, retried: true, input: { ...body.input, note: `${body.input?.note ? `${body.input.note}. ` : ''}Last time: ${totalWarn.message} Make the question marks add up exactly to ${input.totalMarks}.` } }, env, fetchImpl);
+        if (again.status === 200 && !again.body.warnings?.some((w) => w.kind === 'total')) return again;
+      }
       return { status: 200, body: { ...paper, model, ms: Date.now() - started } };
     }
     return { status: 503, body: { error: `The AI service is busy (${last}). Try again in a minute.`, ms: Date.now() - started } };

@@ -56,7 +56,17 @@ export async function createSupabaseStore(url, anonKey) {
     },
     async me() {
       const t = await teacherRow();
-      return t ? { teacher: { id: t.id, name: t.name, school_id: t.school_id }, school: t.schools } : null;
+      const { data: u } = await sb.auth.getUser();
+      return t ? { teacher: { id: t.id, name: t.name, school_id: t.school_id }, school: t.schools, email: u?.user?.email || '' } : null;
+    },
+    async updateTeacher({ name }) {
+      const { data: u } = await sb.auth.getUser();
+      const { error } = await sb.from('teachers').update({ name }).eq('id', u.user.id);
+      fail(error, 'Saving your name');
+    },
+    async changePassword(password) {
+      const { error } = await sb.auth.updateUser({ password });
+      fail(error, 'Changing the password');
     },
 
     async listClasses() {

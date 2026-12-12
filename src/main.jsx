@@ -6,7 +6,11 @@ import '@fontsource/noto-sans-devanagari/400.css';
 import '@fontsource/noto-sans-devanagari/700.css';
 import '@fontsource/noto-sans-tamil/400.css';
 import '@fontsource/noto-sans-tamil/700.css';
-import '@fontsource/domine/700.css';
+import '@fontsource/mukta/400.css';
+import '@fontsource/mukta/500.css';
+import '@fontsource/mukta/700.css';
+import '@fontsource/tiro-devanagari-hindi/400.css';
+import '@fontsource/tiro-devanagari-hindi/400-italic.css';
 import './App.css';
 
 // One page, four areas, each loaded only when needed (see src/lib/nav.js for the addresses):
@@ -16,6 +20,7 @@ import './App.css';
 // Moving between areas reloads the page, so the exam's speech engine starts and stops cleanly.
 // No StrictMode: the speech engine is a long-lived singleton with browser side effects.
 import { areaOf, currentPath, fromLegacyHash, navigate, AREA_EVENT } from './lib/nav.js';
+import { FeedbackHost } from './ui/feedback.jsx';
 
 // Old "#/…" links (deck, video, bookmarks) move to the new address.
 const legacy = fromLegacyHash(window.location.hash);
@@ -46,12 +51,13 @@ const pages = {
   practice: () => import('./App.jsx'),
   home: () => import('./student/StudentHome.jsx'),
   about: () => import('./about/Landing.jsx'),
+  privacy: () => import('./about/Privacy.jsx'),
 };
 const root = createRoot(document.getElementById('root'));
-pages[atStart]().then(({ default: Page }) => root.render(<Page key={atStart} />));
+pages[atStart]().then(({ default: Page }) => root.render(<><Page key={atStart} /><FeedbackHost /></>));
 
 // Student home → test: swap the screen without reloading the page.
 window.addEventListener(AREA_EVENT, (e) => {
   atStart = e.detail;
-  pages[atStart]().then(({ default: Page }) => root.render(<Page key={atStart} />));
+  pages[atStart]().then(({ default: Page }) => root.render(<><Page key={atStart} /><FeedbackHost /></>));
 });

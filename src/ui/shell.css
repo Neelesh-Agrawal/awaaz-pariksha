@@ -3,20 +3,20 @@
    headings, Noto for everything you read. Colour only where it means something. */
 
 :root {
-  --serif: 'Domine', Georgia, 'Noto Serif', serif;
+  --serif: 'Tiro Devanagari Hindi', Georgia, 'Noto Serif', serif;
   --shadow-1: 0 1px 2px rgba(23, 24, 27, .05), 0 1px 1px rgba(23, 24, 27, .03);
   --shadow-2: 0 10px 30px -12px rgba(28, 42, 92, .25), 0 2px 6px rgba(23, 24, 27, .06);
   --wrap: 1080px;
 }
 
 .ui-page { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
-.ui-page h1, .ui-page h2, .ui-page h3 { font-family: var(--serif); font-weight: 700; letter-spacing: -.005em; }
+.ui-page h1, .ui-page h2, .ui-page h3 { font-family: var(--serif); font-weight: 400; letter-spacing: 0; }
 
 /* ── masthead ── */
 .ui-mast { background: var(--brand); color: var(--brand-ink); }
 .ui-mast-in { max-width: var(--wrap); margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ui-brand { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
-.ui-brand-name { font-family: var(--serif); font-weight: 700; font-size: 1.12rem; letter-spacing: .005em; }
+.ui-brand-name { font-family: var(--serif); font-weight: 400; font-size: 1.12rem; letter-spacing: .005em; }
 .ui-brand-hi { font-size: .88rem; opacity: .7; padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, .25); }
 .ui-mark { flex: none; display: block; }
 .ui-mast-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -84,7 +84,7 @@
 /* stats */
 .ui-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .ui-stat { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 2px; }
-.ui-stat-value { font-family: var(--serif); font-size: 1.75rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.ui-stat-value { font-family: var(--serif); font-size: 1.75rem; font-weight: 400; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.2; }
 .ui-stat-label { font-size: .88rem; color: var(--ink-2); font-weight: 700; }
 .ui-stat.good .ui-stat-value { color: var(--green); }
 .ui-stat.warn .ui-stat-value { color: var(--amber); }

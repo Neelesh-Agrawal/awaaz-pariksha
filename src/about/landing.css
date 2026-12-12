@@ -19,7 +19,7 @@
   background-image: linear-gradient(to right, transparent 34px, color-mix(in srgb, var(--margin) 70%, transparent) 34px, color-mix(in srgb, var(--margin) 70%, transparent) 35.5px, transparent 35.5px),
     repeating-linear-gradient(to bottom, transparent 0, transparent 33px, var(--rule) 33px, var(--rule) 34px);
   line-height: 34px; transform: rotate(-1deg); }
-.lp-sheet figcaption { font-weight: 700; font-family: var(--serif); }
+.lp-sheet figcaption { font-weight: 400; font-family: var(--serif); }
 .lp-sheet p { font-size: 1.05rem; }
 .lp-filler { color: var(--ink-3); text-decoration: line-through; }
 .lp-sheet ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; line-height: 1.4; }
@@ -38,7 +38,7 @@
 
 .lp-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; counter-reset: s; }
 .lp-steps li { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
-.lp-num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; font-weight: 700; font-family: var(--serif); margin-bottom: 12px; }
+.lp-num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; font-weight: 400; font-family: var(--serif); margin-bottom: 12px; }
 
 .lp-final { padding: 56px 20px 64px; text-align: center; }
 .lp-final p { color: var(--ink-2); max-width: 60ch; margin: 0 auto; }
@@ -63,3 +63,14 @@
 .lp-pilot-done { font-weight: 700; color: var(--green); background: var(--green-bg); padding: 16px 18px; border-radius: 12px; align-self: start; }
 .lp-final .lp-cta a[href='#pilot'] { }
 @media (max-width: 860px) { .lp-pilot-in, .lp-form { grid-template-columns: 1fr; } }
+
+/* privacy page */
+.pv-main { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+.pv-kicker { font-size: .8rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.pv-main h1 { font-size: clamp(2rem, 5vw, 2.8rem); line-height: 1.15; margin: 10px 0 8px; }
+.pv-lead { color: var(--ink-2); font-size: 1.1rem; margin-bottom: 28px; }
+.pv-sec { padding: 22px 0; border-top: 1px solid var(--line); }
+.pv-sec h2 { font-size: 1.4rem; display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.pv-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; font-family: var(--font); font-size: .9rem; font-weight: 700; }
+.pv-sec ul { margin: 0; padding-left: 62px; display: grid; gap: 8px; }
+.pv-sec li { line-height: 1.6; }

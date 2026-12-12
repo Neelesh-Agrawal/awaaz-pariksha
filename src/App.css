@@ -29,7 +29,7 @@
   --violet-bg: #f0eafd;
 
   --radius: 10px;
-  --font: 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Nirmala UI', 'Mangal', 'Latha', system-ui, sans-serif;
+  --font: 'Mukta', 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Nirmala UI', 'Mangal', 'Latha', system-ui, sans-serif;
   color-scheme: only light;
 
   /* state colours: vivid (--st), text (--st-ink), tint (--st-bg) */
@@ -443,4 +443,4 @@ textarea { width: 100%; resize: vertical; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) { .sync-chip.rec.live::before { animation: none; } }
 .home-back { margin-left: auto; font-weight: 700; font-size: .92rem; color: var(--ink-2); text-decoration: none; padding: 6px 2px; }
 .home-back:hover { color: var(--brand); text-decoration: underline; }
-.slip-title, .brand-name { font-family: 'Domine', Georgia, serif; }
+.slip-title, .brand-name { font-family: 'Tiro Devanagari Hindi', Georgia, serif; font-weight: 400; }

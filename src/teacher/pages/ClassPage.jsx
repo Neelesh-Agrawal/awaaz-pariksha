@@ -1,0 +1,232 @@
+// One class: its students, and three ways to add them (one at a time, paste, or upload a file).
+// Before a list is saved, the teacher sees exactly what will change. Past results stay linked:
+// students are matched by roll number, and anyone with test records cannot be removed.
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { parseClassList } from '../../lib/classList.js';
+import { fileToText } from '../../lib/pdfText.js';
+import { toast, confirmDialog } from '../../ui/feedback.jsx';
+import { Field } from './Account.jsx';
+import { className, go } from '../util.js';
+
+/** What a pasted list would do to the class: new, renamed, unchanged, and (if replacing) removed. */
+function diffList(current, rows) {
+  const byRoll = new Map(current.map((s) => [s.roll, s]));
+  const want = new Set(rows.map((r) => r.roll));
+  return {
+    added: rows.filter((r) => !byRoll.has(r.roll)),
+    renamed: rows.filter((r) => byRoll.has(r.roll) && byRoll.get(r.roll).name !== r.name).map((r) => ({ ...r, old: byRoll.get(r.roll).name })),
+    same: rows.filter((r) => byRoll.get(r.roll)?.name === r.name),
+    missing: current.filter((s) => !want.has(s.roll)),
+  };
+}
+
+export default function ClassPage({ store, id, reload }) {
+  const [cls, setCls] = useState(null);
+  const [students, setStudents] = useState([]);
+  const [mode, setMode] = useState('one');
+  const [one, setOne] = useState({ roll: '', name: '' });
+  const [errors, setErrors] = useState({});
+  const [text, setText] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const parsed = useMemo(() => parseClassList(text), [text]);
+  const diff = useMemo(() => diffList(students, parsed.rows), [students, parsed.rows]);
+
+  const load = useCallback(async () => {
+    setCls((await store.listClasses()).find((c) => c.id === id) || false);
+    setStudents(await store.listStudents(id));
+  }, [store, id]);
+  useEffect(() => {
+    load().catch((e) => toast(e.message, 'error'));
+  }, [load]);
+
+  const run = async (fn) => {
+    setBusy(true);
+    try {
+      await fn();
+      await load();
+      reload?.();
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (cls === null) return <p className="muted">Loading…</p>;
+  if (!cls) return <p>Class not found. <a href="/teacher/classes">Back to classes</a></p>;
+
+  const addOne = (e) => {
+    e.preventDefault();
+    const errs = {};
+    if (!one.roll.trim()) errs.roll = 'Enter a roll number.';
+    else if (students.some((s) => s.roll === one.roll.trim())) errs.roll = `Roll ${one.roll.trim()} is already in this class.`;
+    if (!one.name.trim()) errs.name = 'Enter the student’s full name.';
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    run(async () => {
+      const st = await store.addStudent(id, { roll: one.roll.trim(), name: one.name.trim() });
+      setOne({ roll: '', name: '' });
+      toast(`Added ${st.name} (roll ${st.roll}).`);
+      document.getElementById('c-roll')?.focus();
+    });
+  };
+
+  const addList = () =>
+    run(async () => {
+      // Keep everyone already in the class; add new rolls and update changed names.
+      const keep = students.map((s) => parsed.rows.find((r) => r.roll === s.roll) || { roll: s.roll, name: s.name });
+      await store.replaceStudents(id, [...keep, ...diff.added]);
+      toast(`${diff.added.length} added${diff.renamed.length ? `, ${diff.renamed.length} names updated` : ''}.`);
+      setText('');
+      setFileName('');
+    });
+
+  const replaceList = async () => {
+    const ok = await confirmDialog({
+      title: `Replace the list for ${className(cls)}?`,
+      body: `${diff.added.length} will be added, ${diff.renamed.length} renamed, and ${diff.missing.length} removed (${diff.missing.map((s) => s.name).slice(0, 4).join(', ')}${diff.missing.length > 4 ? '…' : ''}). Students who already took a test cannot be removed.`,
+      confirm: 'Replace the list',
+      danger: diff.missing.length > 0,
+    });
+    if (!ok) return;
+    run(async () => {
+      await store.replaceStudents(id, parsed.rows);
+      toast('Class list replaced.');
+      setText('');
+      setFileName('');
+    });
+  };
+
+  const readFile = async (file) => {
+    if (!file) return;
+    setFileName(file.name);
+    try {
+      const r = /\.pdf$/i.test(file.name) ? await fileToText(file) : { text: await file.text() };
+      if (r.scanned) throw new Error(`${file.name} is a scanned image with no text. Use a typed PDF, CSV or text file.`);
+      setText(r.text.replace(/\t/g, ', '));
+      setMode('paste');
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+
+  const removeOne = async (s) => {
+    const ok = await confirmDialog({ title: `Remove ${s.name}?`, body: `Roll ${s.roll} will be removed from ${className(cls)}. A student who already took a test cannot be removed.`, confirm: 'Remove', danger: true });
+    if (ok) run(async () => { await store.removeStudent(s.id, s.name); toast(`Removed ${s.name}.`); });
+  };
+
+  const deleteClass = async () => {
+    const ok = await confirmDialog({ title: `Delete ${className(cls)}?`, body: 'The class and its list are deleted. Tests stay, without a class. This cannot be undone.', confirm: 'Delete class', danger: true });
+    if (!ok) return;
+    run(async () => {
+      await store.deleteClass(id);
+      toast(`Deleted ${className(cls)}.`);
+      go('/classes');
+    });
+  };
+
+  return (
+    <>
+      <a className="ui-back" href="/teacher/classes">← All classes</a>
+      <div className="c-head">
+        <div>
+          <h1>{className(cls)}</h1>
+          <p className="muted">{students.length} {students.length === 1 ? 'student' : 'students'} · students join a test by saying their name</p>
+        </div>
+        <button type="button" className="btn danger" onClick={deleteClass} disabled={busy}>Delete class</button>
+      </div>
+
+      <div className="c-grid">
+        <section className="c-list" aria-labelledby="c-list-h">
+          <h2 id="c-list-h" className="sr-only">Students</h2>
+          {students.length ? (
+            <table className="c-table">
+              <thead><tr><th scope="col">Roll</th><th scope="col">Name</th><th scope="col"><span className="sr-only">Remove</span></th></tr></thead>
+              <tbody>
+                {students.map((s) => (
+                  <tr key={s.id}>
+                    <td className="c-roll">{s.roll}</td>
+                    <td>{s.name}</td>
+                    <td className="c-act">
+                      <button type="button" className="c-remove" aria-label={`Remove ${s.name}`} title="Remove" onClick={() => removeOne(s)} disabled={busy}>
+                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 7h12M10 7V5h4v2M8 7l1 12h6l1-12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="c-empty">
+              <p className="c-empty-title">No students yet</p>
+              <p className="muted">Add them on the right: one by one, by pasting a list, or from a file.</p>
+            </div>
+          )}
+        </section>
+
+        <section className="c-add" aria-labelledby="c-add-h">
+          <h2 id="c-add-h">Add students</h2>
+          <div className="seg-tabs" role="tablist" aria-label="How to add">
+            {[['one', 'One student'], ['paste', 'Paste a list'], ['file', 'Upload a file']].map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={mode === k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{label}</button>
+            ))}
+          </div>
+
+          {mode === 'one' && (
+            <form className="a-form" onSubmit={addOne} noValidate>
+              <div className="c-row">
+                <Field label="Roll number" id="c-roll" error={errors.roll}>
+                  <input id="c-roll" value={one.roll} onChange={(e) => { setErrors({}); setOne({ ...one, roll: e.target.value }); }} inputMode="numeric" aria-invalid={!!errors.roll} aria-describedby={errors.roll ? 'c-roll-err' : undefined} />
+                </Field>
+                <Field label="Full name" id="c-name" error={errors.name}>
+                  <input id="c-name" value={one.name} onChange={(e) => { setErrors({}); setOne({ ...one, name: e.target.value }); }} autoComplete="off" aria-invalid={!!errors.name} aria-describedby={errors.name ? 'c-name-err' : undefined} />
+                </Field>
+              </div>
+              <button className="btn primary" disabled={busy}>Add student</button>
+            </form>
+          )}
+
+          {mode === 'paste' && (
+            <div className="a-form">
+              <Field label="One student per line: roll number, then name" id="c-paste" hint="For example “14, Riya Sharma”. Copy straight from a spreadsheet.">
+                <textarea id="c-paste" rows={7} value={text} onChange={(e) => setText(e.target.value)} placeholder={'11, Aarav Mehta\n12, Kavya Iyer'} aria-describedby="c-paste-hint" />
+              </Field>
+            </div>
+          )}
+
+          {mode === 'file' && (
+            <div className="a-form">
+              <label className="c-drop">
+                <input type="file" accept=".csv,.txt,.pdf,text/csv,text/plain,application/pdf" className="sr-only" onChange={(e) => readFile(e.target.files?.[0])} />
+                <span className="c-drop-title">Choose a file</span>
+                <span className="muted">CSV, text or PDF with roll numbers and names. You will see a preview before anything is saved.</span>
+              </label>
+            </div>
+          )}
+
+          {(mode === 'paste' || mode === 'file') && text && (
+            <div className="c-preview" aria-live="polite">
+              {fileName && <p className="muted small">From {fileName}</p>}
+              <p><strong>{parsed.rows.length}</strong> students found: <strong>{diff.added.length}</strong> new, <strong>{diff.renamed.length}</strong> name changes, {diff.same.length} already here.</p>
+              {parsed.problems.length > 0 && (
+                <ul className="f-error-list" role="alert">{parsed.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+              )}
+              <div className="t-row">
+                <button type="button" className="btn primary" disabled={busy || !parsed.rows.length || parsed.problems.length > 0 || (!diff.added.length && !diff.renamed.length)} onClick={addList}>
+                  Add to the class
+                </button>
+                {students.length > 0 && (
+                  <button type="button" className="btn" disabled={busy || !parsed.rows.length || parsed.problems.length > 0} onClick={replaceList}>
+                    Replace the whole list…
+                  </button>
+                )}
+              </div>
+              {students.length > 0 && <p className="muted small">“Add” keeps everyone already in the class. “Replace” also removes students not in this list.</p>}
+            </div>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

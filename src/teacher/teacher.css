@@ -71,7 +71,7 @@
 @media (max-width: 760px) { .t-signin { grid-template-columns: 1fr; } }
 
 /* rows */
-.t-avatar { flex: none; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--brand) 8%, var(--paper)); color: var(--brand); font-weight: 700; font-family: var(--serif); border: 1px solid color-mix(in srgb, var(--brand) 18%, transparent); }
+.t-avatar { flex: none; width: 42px; height: 42px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--brand) 8%, var(--paper)); color: var(--brand); font-weight: 400; font-family: var(--serif); border: 1px solid color-mix(in srgb, var(--brand) 18%, transparent); }
 .t-code-tag { font-size: .88rem; }
 .t-progress .ui-bar { display: inline-block; vertical-align: middle; }
 @media (max-width: 640px) { .ui-row { flex-wrap: wrap; } .ui-row-end { width: 100%; flex-wrap: wrap; } .t-progress .ui-bar { width: 80px !important; } }

@@ -80,8 +80,14 @@ export function createLocalStore(storage = globalThis.localStorage) {
     },
     async me() {
       const db = read();
-      return db.teacher ? { teacher: db.teacher, school: db.school } : null;
+      return db.teacher ? { teacher: db.teacher, school: db.school, email: db.session?.email || '' } : null;
     },
+    async updateTeacher({ name }) {
+      change((db) => {
+        if (db.teacher) db.teacher.name = name;
+      });
+    },
+    async changePassword() {},
 
     async listClasses() {
       const db = read();

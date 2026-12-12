@@ -12,7 +12,11 @@ const SENDING = { 'en-IN': 'Submitting your answers.', 'hi-IN': 'आपके �
 const THANKS = { 'en-IN': 'Your answers are submitted. Thank you.', 'hi-IN': 'आपके जवाब जमा हो गए। धन्यवाद।', 'ta-IN': 'உங்கள் பதில்கள் சமர்ப்பிக்கப்பட்டன. நன்றி.' };
 const OFFLINE_END = { 'en-IN': 'Your answers are saved on this device. Please tell your teacher. Thank you.', 'hi-IN': 'आपके जवाब इस डिवाइस पर सेव हैं। कृपया अपने टीचर को बताइए। धन्यवाद।', 'ta-IN': 'உங்கள் பதில்கள் இந்த சாதனத்தில் சேமிக்கப்பட்டன. உங்கள் ஆசிரியரிடம் சொல்லுங்கள். நன்றி.' };
 /** The paper in the student's language, when the teacher's paper has a version in it. */
-const questionsIn = (s, lang) => (lang && s.translations?.[lang]?.length === s.questions?.length ? s.translations[lang] : s.questions);
+const questionsIn = (s, lang) => {
+  const tr = lang && s.translations?.[lang];
+  if (!tr || tr.length !== s.questions?.length) return s.questions;
+  return s.questions.map((q, i) => ({ ...q, text: tr[i].text || q.text, options: tr[i].options?.length === (q.options || []).length ? tr[i].options : q.options }));
+};
 
 export function attachTestSession(engine, path = window.location.pathname) {
   const s = loadSession();

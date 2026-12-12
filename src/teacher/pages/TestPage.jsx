@@ -1,0 +1,317 @@
+// Review, edit, approve and publish one test. Each question is one clean block; the marking
+// guide (points, model answer, chapter, concept) folds away. Every action says what happened.
+// Publishing also makes versions in Hindi and Tamil, so each student hears the paper in the
+// language they chose. Voice: "publish this test" / "unpublish" arrive as an 'awaaz:teacher' event.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { validatePaper } from '../../../shared/paperAgent.js';
+import { OPTION_LETTERS } from '../../data/questions.js';
+import { toast, confirmDialog } from '../../ui/feedback.jsx';
+import { className, go, spacedCode } from '../util.js';
+
+const blankQuestion = () => ({ type: 'text', text: '', marks: 2, chapter: '', concept: '', options: [], answer_index: -1, rubric: [{ point: '', marks: 2 }], model_answer: '' });
+const LANG_LABEL = { 'hi-IN': 'Hindi', 'ta-IN': 'Tamil' };
+
+export default function TestPage({ store, id, reload }) {
+  const [t, setT] = useState(null);
+  const [classes, setClasses] = useState([]);
+  const [dirty, setDirty] = useState(false);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  useEffect(() => {
+    Promise.all([store.getTest(id), store.listClasses()])
+      .then(([test, cs]) => {
+        setT(test || false);
+        setClasses(cs);
+      })
+      .catch((e) => toast(e.message, 'error'));
+  }, [store, id]);
+  const check = useMemo(() => (t ? validatePaper({ questions: t.questions }, { totalMarks: t.total_marks }) : null), [t]);
+  const voiceAct = useRef(null);
+  useEffect(() => {
+    const on = (e) => voiceAct.current?.(e.detail);
+    window.addEventListener('awaaz:teacher', on);
+    return () => window.removeEventListener('awaaz:teacher', on);
+  }, []);
+  // Leaving with unsaved edits: the browser asks first.
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  if (t === null) return <p className="muted">Loading…</p>;
+  if (!t) return <p>Test not found. <a href="/teacher/tests">Back to tests</a></p>;
+  const published = t.status === 'published';
+  const edit = (patch) => {
+    setT({ ...t, ...patch });
+    setDirty(true);
+  };
+  const editQ = (k, patch) => edit({ questions: t.questions.map((q, i) => (i === k ? { ...q, ...patch } : q)) });
+  const total = t.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0);
+  const cls = classes.find((c) => c.id === t.class_id);
+
+  const run = async (what, fn) => {
+    setBusy(what);
+    try {
+      await fn();
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+  const save = async () => {
+    const saved = await store.saveTest({ ...t, warnings: check.warnings, total_marks: Number(t.total_marks) || total });
+    setT(saved);
+    setDirty(false);
+    return saved;
+  };
+  const translate = async (questions) => {
+    try {
+      const r = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questions: questions.map((q) => ({ text: q.text, options: q.type === 'mcq' ? q.options : [] })), to: ['hi-IN', 'ta-IN'] }),
+      });
+      const d = await r.json();
+      return d.translations || {};
+    } catch {
+      return {};
+    }
+  };
+  const publish = () =>
+    run('publish', async () => {
+      if (!t.questions.length) return toast('Add at least one question first.', 'error');
+      const visual = check.warnings.filter((w) => w.kind === 'visual').length;
+      const others = check.warnings.length - visual;
+      if (visual || others) {
+        const ok = await confirmDialog({
+          title: 'Publish with things to check?',
+          body: visual
+            ? `${visual} ${visual === 1 ? 'question may need' : 'questions may need'} eyes to answer (a picture, map or diagram). A blind student cannot answer it.`
+            : `There ${others === 1 ? 'is 1 thing' : `are ${others} things`} to check, listed at the top.`,
+          confirm: 'Publish anyway',
+          cancel: 'Go back and fix',
+        });
+        if (!ok) return undefined;
+      }
+      const saved = await save();
+      toast('Publishing… making the Hindi and Tamil versions.', 'info');
+      const translations = await translate(saved.questions);
+      const withTr = await store.saveTest({ id: saved.id, translations });
+      const code = await store.publishTest(withTr.id);
+      setT(await store.getTest(saved.id));
+      toast(`Published. Test code ${spacedCode(code)}.`);
+      reload?.();
+      setTimeout(() => document.getElementById('share-h')?.focus(), 50);
+      return undefined;
+    });
+  const unpublish = () =>
+    run('unpublish', async () => {
+      await store.unpublishTest(t.id);
+      setT(await store.getTest(t.id));
+      toast('Unpublished. You can edit now; the code stays the same.');
+      reload?.();
+    });
+  const saveDraft = () =>
+    run('save', async () => {
+      await save();
+      toast('Draft saved.');
+    });
+  const remove = async () => {
+    const ok = await confirmDialog({ title: 'Delete this test?', body: `“${t.title || 'Untitled test'}” and its questions are deleted. This cannot be undone.`, confirm: 'Delete test', danger: true });
+    if (!ok) return;
+    run('delete', async () => {
+      await store.deleteTest(t.id);
+      setDirty(false);
+      toast('Test deleted.');
+      reload?.();
+      go('/tests');
+    });
+  };
+  const setPractice = async (on) => {
+    if (on) {
+      const ok = await confirmDialog({ title: 'Open this paper for practice?', body: 'Students of this class will see it in Practice. Do this after the test is over, or for a practice paper. Answers and marking points stay hidden.', confirm: 'Open for practice' });
+      if (!ok) return;
+    }
+    run('practice', async () => {
+      setT(await store.saveTest({ id: t.id, practice: on }));
+      toast(on ? 'Students can now practise with this paper.' : 'Practice with this paper is off.');
+    });
+  };
+  const redraft = async () => {
+    const ok = await confirmDialog({ title: 'Replace all questions with a new draft?', body: 'Your edits to this paper will be lost.', confirm: 'Make a new draft', danger: true });
+    if (!ok) return;
+    run('redo', async () => {
+      const r = await fetch('/api/paper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input: { ...t.request, note } }) });
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || `The AI service answered ${r.status}.`);
+      setT(await store.saveTest({ ...t, title: d.title || t.title, questions: d.questions, warnings: d.warnings }));
+      setDirty(false);
+      toast(`New draft: ${d.questions.length} questions.`);
+    });
+  };
+  voiceAct.current = (what) => {
+    if (what === 'publish' && !published && t.questions.length) publish();
+    if (what === 'unpublish' && published) unpublish();
+  };
+  const langs = Object.keys(t.translations || {}).filter((l) => LANG_LABEL[l]);
+
+  return (
+    <>
+      <a className="ui-back" href="/teacher/tests">← All tests</a>
+      <div className="tp-head">
+        <div className="tp-title">
+          <span className={`ui-pill ${published ? 'good' : 'warn'}`}>{published ? 'Published' : 'Draft'}</span>
+          <label className="sr-only" htmlFor="tp-title-in">Test title</label>
+          <input id="tp-title-in" className="tp-title-in" value={t.title} disabled={published} onChange={(e) => edit({ title: e.target.value })} placeholder="Untitled test" />
+          <p className="muted">{[className(cls), t.subject, `${t.questions.length} questions`, `${total} marks`, t.duration_min ? `${t.duration_min} min` : 'no time limit'].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div className="tp-actions">
+          {!published ? (
+            <>
+              {dirty && <span className="tp-dirty" role="status">Unsaved changes</span>}
+              <button type="button" className="btn" disabled={!dirty || !!busy} onClick={saveDraft}>{busy === 'save' ? 'Saving…' : 'Save draft'}</button>
+              <button type="button" className="btn primary" disabled={!t.questions.length || !!busy} onClick={publish}>{busy === 'publish' ? 'Publishing…' : 'Approve and publish'}</button>
+            </>
+          ) : (
+            <button type="button" className="btn" disabled={!!busy} onClick={unpublish}>Unpublish to edit</button>
+          )}
+        </div>
+      </div>
+
+      {published && (
+        <section className="tp-share" aria-labelledby="share-h">
+          <div>
+            <h2 id="share-h" tabIndex={-1}>Students join with</h2>
+            <p className="tp-code">{spacedCode(t.code)}</p>
+            <p className="muted small">They say or type this code{langs.length ? `, and hear the paper in English${langs.map((l) => `, ${LANG_LABEL[l]}`).join('')}` : ''}.</p>
+          </div>
+          <div className="tp-switch">
+            <button type="button" role="switch" aria-checked={!!t.practice} className="switch" disabled={busy === 'practice'} onClick={() => setPractice(!t.practice)}>
+              <span className="switch-knob" aria-hidden="true" />
+            </button>
+            <div>
+              <p className="tp-switch-label">Open for practice</p>
+              <p className="muted small">{t.practice ? 'Students of this class see it in Practice.' : 'Off: only this test uses it.'}</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {check.warnings.length > 0 && (
+        <section className="tp-warn" aria-labelledby="warn-h">
+          <h2 id="warn-h">Check before publishing</h2>
+          <ul>{check.warnings.map((w, i) => <li key={i} className={w.kind === 'visual' ? 'is-visual' : ''}>{w.message}</li>)}</ul>
+        </section>
+      )}
+
+      <details className="tp-details">
+        <summary>Paper details</summary>
+        <fieldset className="tp-detail-grid" disabled={published}>
+          <legend className="sr-only">Paper details</legend>
+          <label className="f-field"><span>Class</span>
+            <select value={t.class_id || ''} onChange={(e) => edit({ class_id: e.target.value || null })}>
+              <option value="">No class</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{className(c)}</option>)}
+            </select>
+          </label>
+          <label className="f-field"><span>Subject</span><input value={t.subject} onChange={(e) => edit({ subject: e.target.value })} /></label>
+          <label className="f-field"><span>Time (minutes)</span><input type="number" min={0} max={600} value={t.duration_min} onChange={(e) => edit({ duration_min: Number(e.target.value) })} /></label>
+          <label className="f-field"><span>Total marks</span><input type="number" min={0} max={200} value={t.total_marks} onChange={(e) => edit({ total_marks: Number(e.target.value) })} /></label>
+          <label className="f-check-inline"><input type="checkbox" checked={t.extra_time !== false} onChange={(e) => edit({ extra_time: e.target.checked })} /> Compensatory time (20 min per hour)</label>
+        </fieldset>
+      </details>
+
+      <ol className="tp-questions">
+        {t.questions.map((q, k) => {
+          const visual = check.warnings.some((w) => w.q === k && w.kind === 'visual');
+          return (
+            <li key={k} className={`tp-q${visual ? ' is-visual' : ''}`}>
+              <fieldset disabled={published}>
+                <legend className="sr-only">Question {k + 1}</legend>
+                <div className="tp-q-top">
+                  <span className="tp-n" aria-hidden="true">{k + 1}</span>
+                  <label className="sr-only" htmlFor={`q-${k}`}>Question {k + 1}, read aloud to the student</label>
+                  <textarea id={`q-${k}`} className="tp-q-text" rows={2} value={q.text} onChange={(e) => editQ(k, { text: e.target.value })} placeholder="Type the question, as it should be read aloud" />
+                  <div className="tp-q-meta">
+                    <label className="sr-only" htmlFor={`qt-${k}`}>Type</label>
+                    <select id={`qt-${k}`} value={q.type} onChange={(e) => editQ(k, e.target.value === 'mcq' ? { type: 'mcq', options: q.options.length ? q.options : ['', '', '', ''] } : { type: 'text', options: [], answer_index: -1 })}>
+                      <option value="text">Spoken answer</option>
+                      <option value="mcq">Multiple choice</option>
+                    </select>
+                    <label className="tp-marks"><input type="number" min={0} step={0.5} value={q.marks} onChange={(e) => editQ(k, { marks: Number(e.target.value) })} aria-label={`Marks for question ${k + 1}`} /> marks</label>
+                  </div>
+                </div>
+                {visual && <p className="f-error">Needs eyes to answer: rewrite it so it can be heard, as boards do for blind students.</p>}
+
+                {q.type === 'mcq' && (
+                  <div className="tp-opts" role="radiogroup" aria-label={`Options for question ${k + 1}. Choose the correct one.`}>
+                    {q.options.map((o, j) => (
+                      <div key={j} className={`tp-opt${q.answer_index === j ? ' is-right' : ''}`}>
+                        <input type="radio" id={`ans-${k}-${j}`} name={`ans-${k}`} checked={q.answer_index === j} onChange={() => editQ(k, { answer_index: j })} aria-label={`Option ${OPTION_LETTERS[j]} is correct`} />
+                        <label htmlFor={`ans-${k}-${j}`} className="tp-opt-letter">{OPTION_LETTERS[j]}</label>
+                        <input className="tp-opt-text" value={o} aria-label={`Option ${OPTION_LETTERS[j]}`} onChange={(e) => editQ(k, { options: q.options.map((x, i) => (i === j ? e.target.value : x)) })} />
+                      </div>
+                    ))}
+                    <p className="muted small">Select the circle next to the correct option.</p>
+                  </div>
+                )}
+
+                <details className="tp-guide">
+                  <summary>Marking guide <span className="muted">· {q.rubric.length} {q.rubric.length === 1 ? 'point' : 'points'}{q.concept ? ` · ${q.concept}` : ''}</span></summary>
+                  <div className="tp-guide-in">
+                    {q.rubric.map((r, j) => (
+                      <div key={j} className="tp-point">
+                        <input value={r.point} placeholder="What a good answer says" aria-label={`Marking point ${j + 1}`} onChange={(e) => editQ(k, { rubric: q.rubric.map((x, i) => (i === j ? { ...x, point: e.target.value } : x)) })} />
+                        <input type="number" min={0} step={0.5} value={r.marks} aria-label={`Marks for point ${j + 1}`} onChange={(e) => editQ(k, { rubric: q.rubric.map((x, i) => (i === j ? { ...x, marks: Number(e.target.value) } : x)) })} />
+                        <button type="button" className="c-remove" aria-label={`Remove point ${j + 1}`} onClick={() => editQ(k, { rubric: q.rubric.filter((_, i) => i !== j) })}>×</button>
+                      </div>
+                    ))}
+                    <button type="button" className="ui-linkbtn" onClick={() => editQ(k, { rubric: [...q.rubric, { point: '', marks: 1 }] })}>+ Add a marking point</button>
+                    {q.type === 'text' && (
+                      <label className="f-field"><span>Model answer <span className="muted">(helps the AI suggest fair marks; students never see it)</span></span>
+                        <textarea rows={2} value={q.model_answer} onChange={(e) => editQ(k, { model_answer: e.target.value })} />
+                      </label>
+                    )}
+                    <div className="tp-guide-row">
+                      <label className="f-field"><span>Chapter</span><input value={q.chapter} onChange={(e) => editQ(k, { chapter: e.target.value })} /></label>
+                      <label className="f-field"><span>Concept tested</span><input value={q.concept} onChange={(e) => editQ(k, { concept: e.target.value })} /></label>
+                    </div>
+                  </div>
+                </details>
+                {!published && (
+                  <button type="button" className="tp-q-remove" onClick={async () => {
+                    if (await confirmDialog({ title: `Remove question ${k + 1}?`, confirm: 'Remove', danger: true })) {
+                      edit({ questions: t.questions.filter((_, i) => i !== k) });
+                      toast(`Question ${k + 1} removed. Save the draft to keep this.`, 'info');
+                    }
+                  }}>Remove question</button>
+                )}
+              </fieldset>
+            </li>
+          );
+        })}
+      </ol>
+      {!published && <button type="button" className="btn tp-add" onClick={() => edit({ questions: [...t.questions, blankQuestion()] })}>+ Add a question</button>}
+
+      {!published && t.source === 'ai' && t.request && (
+        <details className="tp-details">
+          <summary>Not right? Ask the AI for a new draft</summary>
+          <div className="a-form">
+            <label className="f-field"><span>What should change? (optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Easier questions; more on chlorophyll" /></label>
+            <button type="button" className="btn" disabled={!!busy} onClick={redraft}>{busy === 'redo' ? 'Drafting…' : 'Make a new draft'}</button>
+          </div>
+        </details>
+      )}
+
+      <div className="tp-danger">
+        <button type="button" className="btn danger" disabled={!!busy} onClick={remove}>Delete test</button>
+      </div>
+    </>
+  );
+}

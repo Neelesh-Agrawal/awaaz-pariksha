@@ -113,7 +113,7 @@ function localBackend(storage = globalThis.localStorage) {
       a.token = token;
       all[a.id] = a;
       writeA(all);
-      return { attempt_id: a.id, token, started_at: a.started_at, server_now: new Date().toISOString(), title: t.title, language: t.language, duration_min: t.duration_min, extra_time: t.extra_time, total_minutes: totalMinutes(t), questions: publicQuestions(t.questions) };
+      return { attempt_id: a.id, token, started_at: a.started_at, server_now: new Date().toISOString(), title: t.title, language: t.language, duration_min: t.duration_min, extra_time: t.extra_time, total_minutes: totalMinutes(t), questions: publicQuestions(t.questions), translations: t.translations || {} };
     },
     async event(attemptId, token, kind, data) {
       const { all, a } = check(attemptId, token);

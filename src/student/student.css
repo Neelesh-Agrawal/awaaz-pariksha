@@ -7,7 +7,7 @@
 .s-gate-in { display: grid; gap: 18px; max-width: 760px; }
 .s-gate-brand { font-family: var(--serif); font-size: 1.1rem; opacity: .85; }
 .s-gate-brand span { margin-left: 10px; opacity: .8; }
-.s-gate-big { font-family: var(--serif); font-size: clamp(2rem, 6vw, 3.6rem); line-height: 1.15; font-weight: 700; }
+.s-gate-big { font-family: var(--serif); font-size: clamp(2rem, 6vw, 3.6rem); line-height: 1.15; font-weight: 400; }
 .s-gate-hi { font-size: clamp(1.2rem, 3vw, 1.6rem); opacity: .9; }
 .s-gate-small { opacity: .75; }
 .s-gate-skip { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); background: transparent; color: #fff; border: 1.5px solid rgba(255, 255, 255, .55); border-radius: 999px; padding: 10px 18px; font-weight: 700; font-size: .95rem; cursor: pointer; }
@@ -25,7 +25,7 @@
 
 /* the one card */
 .s-card { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: clamp(20px, 4vw, 36px); display: grid; gap: 18px; }
-.s-title { font-family: var(--serif); font-size: clamp(1.5rem, 3.5vw, 2rem); font-weight: 700; line-height: 1.2; }
+.s-title { font-family: var(--serif); font-size: clamp(1.5rem, 3.5vw, 2rem); font-weight: 400; line-height: 1.2; }
 .s-kicker { font-weight: 700; color: var(--ink-2); font-size: .95rem; }
 .s-form { display: grid; gap: 14px; }
 .s-inline { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }

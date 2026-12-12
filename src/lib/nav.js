@@ -11,6 +11,7 @@ export function areaOf(path) {
   if (/^\/exam(\/|$)/.test(path)) return 'exam';
   if (/^\/practice(\/|$)/.test(path)) return 'practice';
   if (/^\/student(\/|$)/.test(path)) return 'home';
+  if (/^\/privacy(\/|$)/.test(path)) return 'privacy';
   return 'about';
 }
 
