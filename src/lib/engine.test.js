@@ -64,6 +64,34 @@ async function setup() {
 }
 
 describe('voice exam flow (v1: just speak; tap or "Awaaz" for instructions)', () => {
+  it('while dictating, a plain "undo" or "delete …" is answer text; the trigger is needed to erase', async () => {
+    const { e, hear } = await setup();
+    await hear('English');
+    await hear('Start exam');
+    await hear('plants make their own food');
+    await hear('undo');
+    expect(e.state.answers[0]).toEqual(['plants make their own food', 'undo']);
+    await hear('delete food');
+    expect(e.state.answers[0]).toHaveLength(3);
+    await hear('Awaaz, undo');
+    await hear('Awaaz, undo');
+    expect(e.state.answers[0]).toEqual(['plants make their own food']);
+  });
+
+  it('"top answer" and "top according" (misheard "stop answer") stop; "top" alone is answer text', async () => {
+    const { e, hear } = await setup();
+    await hear('English');
+    await hear('Start exam');
+    await hear('the top of the leaf is waxy');
+    expect(e.state.mode).toBe('DICTATING');
+    await hear('top answer');
+    expect(e.state.mode).toBe('LISTENING_FOR_COMMAND');
+    await hear('Start answer');
+    await hear('top according');
+    expect(e.state.mode).toBe('LISTENING_FOR_COMMAND');
+    expect(e.state.answers[0]).toEqual(['the top of the leaf is waxy']);
+  });
+
   it('a full paper: answers by speaking, instructions after a tap or "Awaaz", multiple choice, submit', async () => {
     const { e, hear } = await setup();
     const tap = async () => {
@@ -89,7 +117,8 @@ describe('voice exam flow (v1: just speak; tap or "Awaaz" for instructions)', ()
     // Words that look like commands inside the answer stay answer text.
     await hear('next question is about matter');
     expect(e.state.answers[0]).toHaveLength(4);
-    await hear('scratch that');
+    // Undo needs the trigger now; said plainly it is answer text.
+    await hear('Awaaz, undo');
     expect(e.state.answers[0]).toHaveLength(3);
 
     // A tap: the next sentence is an instruction, in the student's own words.
@@ -121,7 +150,7 @@ describe('voice exam flow (v1: just speak; tap or "Awaaz" for instructions)', ()
     await hear('That was my answer'); // if it really was answer text
     expect(e.state.answers[0].at(-1)).toBe('stop and research');
     expect(e.state.mode).toBe('DICTATING');
-    await hear('scratch that');
+    await hear('Awaaz, undo');
     expect(e.state.answers[0]).toHaveLength(3);
 
     // "Awaaz" alone waits for the instruction; silence returns quietly to recording.
@@ -317,7 +346,7 @@ describe('voice exam flow (v1: just speak; tap or "Awaaz" for instructions)', ()
     await hear('That was my answer');
     expect(e.state.current).toBe(0);
     expect(e.state.answers[0].at(-1)).toBe('Go to question 4');
-    await hear('scratch that');
+    await hear('Awaaz, undo');
 
     // Fix one word: applied at once, read back, recording continues.
     await hear('Awaaz, change sunlite to sunlight');
@@ -336,7 +365,7 @@ describe('voice exam flow (v1: just speak; tap or "Awaaz" for instructions)', ()
     expect(e.state.mode === 'CONFIRMING' || e.state.nextMode === 'CONFIRMING').toBe(true);
     await hear('yes');
     expect(sents()).toHaveLength(0);
-    await hear('undo');
+    await hear('Awaaz, undo');
     expect(sents()).toHaveLength(5);
 
     // While recording, a long sentence is answer text unless the student taps or says "Awaaz".

@@ -7,9 +7,13 @@ import { VoiceOrb } from './components/VoiceOrb.jsx';
 import { TeacherSetup, ExamReadiness } from './components/TeacherSetup.jsx';
 import { Clock, Flag, Lock, Unlock, Check, Mic } from './components/Icons.jsx';
 import { createAiHelper } from './lib/aiIntent.js';
+import { attachTestSession } from './student/examSync.js';
 
 const engine = new ExamEngine();
-if (typeof window !== 'undefined') window.__awaaz = engine; // handy for debugging in DevTools
+// Only in development: in the live app this would let anyone change answers from DevTools.
+if (typeof window !== 'undefined' && import.meta.env?.DEV) window.__awaaz = engine;
+// A test joined from the student home (#/exam): server clock, online saving, resume, seal.
+attachTestSession(engine);
 
 // Optional AI helper for instructions the rules do not understand. Off when no key is set.
 engine.ai = createAiHelper();
@@ -346,11 +350,12 @@ function Home({ s }) {
 
         <details className="teacher-home">
           <summary>For teachers and parents: set a question paper</summary>
+          <p className="home-note"><a href="#/teacher">Open the teacher dashboard</a>: classes, AI-drafted papers you approve, and test codes.</p>
           <TeacherSetup engine={engine} s={s} />
           <h2 className="sub-h">Exam readiness: offline speech</h2>
           <ExamReadiness engine={engine} s={s} />
         </details>
-        <p className="home-note">Practice prototype. Not an official examination platform.</p>
+        <p className="home-note">For school tests and practice. Not for board exams.</p>
       </main>
     </>
   );

@@ -1,0 +1,1052 @@
+// Teacher dashboard: tabs for Classes · Tests · Results · Analytics, opened at #/teacher.
+// AI-drafted question papers that the teacher edits, approves and publishes with a 6-digit code.
+// The AI only drafts. Nothing reaches a student until the teacher publishes.
+// Everything is clickable; the Voice button adds spoken navigation ("open class 8 B",
+// "publish this test", "how did the class do"), parsed by plain rules in lib/voiceNav.js.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getStore } from '../lib/store/index.js';
+import { parseClassList } from '../lib/classList.js';
+import { seedDemo, DEMO_REQUEST, DEMO_SCHOOL } from '../lib/demoData.js';
+import { validatePaper, normalizePaperInput } from '../../shared/paperAgent.js';
+import { parsePaper } from '../lib/paperParser.js';
+import { fileToText } from '../lib/pdfText.js';
+import { OPTION_LETTERS } from '../data/questions.js';
+import { teacherCommand, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
+import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
+import { speak, listen, stopVoice, canListen } from '../student/voice.js';
+import { Masthead, TabBar, MicButton, VoiceDock, PageHead, Empty, Stat } from '../ui/Shell.jsx';
+import './teacher.css';
+
+const LANGS = [
+  ['en-IN', 'English'],
+  ['hi-IN', 'Hindi'],
+  ['ta-IN', 'Tamil'],
+];
+const className = (c) => (c ? `${c.name}${c.section ? ` ${c.section}` : ''}` : 'No class');
+const go = (path) => {
+  window.location.hash = `#/teacher${path}`;
+};
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
+const spacedCode = (c) => (c ? c.replace(/(\d{3})(\d{3})/, '$1 $2') : '—');
+
+function useRoute() {
+  const read = () => window.location.hash.replace(/^#\/teacher/, '') || '/';
+  const [route, setRoute] = useState(read);
+  useEffect(() => {
+    const on = () => setRoute(read());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return route;
+}
+
+/** Which tab a route belongs to. */
+const tabOf = (route) => {
+  if (/^\/(tests|new|test\/)/.test(route)) return 'tests';
+  if (/^\/results/.test(route)) return 'results';
+  if (/^\/analytics/.test(route)) return 'analytics';
+  return 'classes';
+};
+
+/** One line per published test, for "how did the class do". */
+export function summarise({ tests, classes, attempts, counts }) {
+  const live = tests.filter((t) => t.status === 'published');
+  if (!live.length) return 'No published tests yet.';
+  return live
+    .map((t) => {
+      const mine = attempts.filter((a) => a.test_id === t.id);
+      const done = mine.filter((a) => a.submitted_at).length;
+      const size = counts[t.class_id] ?? 0;
+      const cls = classes.find((c) => c.id === t.class_id);
+      const writing = mine.length - done;
+      return `${t.title}${cls ? `, ${className(cls)}` : ''}: ${done} of ${size} submitted${writing ? `, ${writing} still writing` : ''}.`;
+    })
+    .join(' ');
+}
+
+export default function TeacherApp() {
+  const [store, setStore] = useState(null);
+  const [session, setSession] = useState(undefined);
+  const [me, setMe] = useState(null);
+  const [note, setNote] = useState({ msg: '', at: 0 });
+  const [data, setData] = useState({ classes: [], tests: [], attempts: [], counts: {}, loaded: false });
+  const [voice, setVoice] = useState('off');
+  const [dock, setDock] = useState({ said: '', heard: '' });
+  const say = useCallback((msg) => setNote({ msg, at: Date.now() }), []);
+  const route = useRoute();
+  const demo = isDemo();
+  // A message stays on the page it was meant for: it clears on the next page change, unless it
+  // was just said (as when saving and then opening the new page).
+  useEffect(() => {
+    setNote((n) => (Date.now() - n.at > 1500 ? { msg: '', at: 0 } : n));
+  }, [route]);
+  const status = note.msg;
+
+  const refresh = useCallback(async (s) => {
+    const st = s || store;
+    const sess = await st.getSession();
+    setSession(sess);
+    setMe(sess?.onboarded ? await st.me() : null);
+  }, [store]);
+
+  const reload = useCallback(async () => {
+    if (!store || !me) return;
+    const classes = await store.listClasses();
+    const [tests, attempts] = await Promise.all([store.listTests(), store.listAttempts ? store.listAttempts() : []]);
+    const counts = {};
+    await Promise.all(classes.map(async (c) => { counts[c.id] = (await store.listStudents(c.id)).length; }));
+    setData({ classes, tests, attempts, counts, loaded: true });
+  }, [store, me]);
+
+  useEffect(() => {
+    document.title = 'Teacher · Awaaz Pariksha';
+    getStore()
+      .then(async (s) => {
+        setStore(s);
+        await refresh(s);
+      })
+      .catch((e) => say(e.message));
+    return () => stopVoice();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { reload().catch((e) => say(e.message)); }, [reload, route, say]);
+
+  // ── voice: listen once, act, say what happened ──
+  const voiceRun = useRef(0);
+  const talk = async (text, id) => {
+    if (id !== voiceRun.current) return;
+    setDock((d) => ({ ...d, said: text }));
+    setVoice('speaking');
+    await speak(text, 'en-IN');
+    if (id === voiceRun.current) setVoice('off');
+  };
+  const onMic = async () => {
+    if (voice !== 'off') {
+      voiceRun.current++;
+      stopVoice();
+      setVoice('off');
+      return;
+    }
+    const id = ++voiceRun.current;
+    if (!canListen()) return setDock({ said: 'This browser cannot hear speech. Use Google Chrome, or click instead.', heard: '' });
+    setDock({ said: 'Listening… say “help” to hear what you can say.', heard: '' });
+    setVoice('listening');
+    const heard = await listen({ lang: 'en-IN', timeoutMs: 7000 });
+    if (id !== voiceRun.current) return;
+    setDock({ said: '', heard });
+    if (!heard) return talk('I did not hear anything. Press Voice and try again.', id);
+    const cmd = teacherCommand(heard, { classes: data.classes, tests: data.tests });
+    if (!cmd) return talk('Sorry, I did not catch that. Say help to hear what you can say.', id);
+    if (cmd.type === 'help') return talk(TEACHER_VOICE_HELP, id);
+    if (cmd.type === 'go') {
+      go(cmd.path);
+      return talk(`Opening ${cmd.label}.`, id);
+    }
+    if (cmd.type === 'summary') {
+      const fresh = { ...data };
+      go('/analytics');
+      return talk(summarise(fresh), id);
+    }
+    if (cmd.type === 'publish' || cmd.type === 'unpublish') {
+      if (!/^\/test\//.test(route)) return talk('Open a test first, then say publish.', id);
+      window.dispatchEvent(new CustomEvent('awaaz:teacher', { detail: cmd.type }));
+      return talk(cmd.type === 'publish' ? 'Publishing. Check the questions shown, then confirm.' : 'Unpublishing.', id);
+    }
+    if (cmd.type === 'student') {
+      window.location.hash = '#/';
+      return;
+    }
+    if (cmd.type === 'signout') return signOut();
+    return undefined;
+  };
+
+  const signOut = async () => {
+    if (demo) {
+      leaveDemo();
+      window.location.reload();
+      return;
+    }
+    await store.signOut();
+    await refresh();
+    go('/');
+  };
+
+  const ribbon = demo && (
+    <div className="ui-ribbon"><div className="ui-ribbon-in">
+      <span>Demo mode: a sample school saved in this browser only. Students can join test 427 913 in this browser.</span>
+      <button type="button" onClick={() => { leaveDemo(); window.location.reload(); }}>Leave the demo</button>
+    </div></div>
+  );
+
+  if (!store || session === undefined || !me) {
+    return (
+      <div className="ui-page t-app">
+        {ribbon}
+        <Masthead area="teacher" />
+        <main className="ui-main">
+          {!store || session === undefined ? <p className="muted">{status || 'Loading…'}</p>
+            : !session ? <SignIn store={store} onDone={() => refresh()} />
+              : <Onboard store={store} onDone={() => refresh()} />}
+        </main>
+      </div>
+    );
+  }
+
+  const tab = tabOf(route);
+  const published = data.tests.filter((t) => t.status === 'published').length;
+  const submitted = data.attempts.filter((a) => a.submitted_at).length;
+  const tabs = [
+    { id: 'classes', label: 'Classes', href: '#/teacher/classes', hint: data.loaded ? data.classes.length : null },
+    { id: 'tests', label: 'Tests', href: '#/teacher/tests', hint: data.loaded ? data.tests.length : null },
+    { id: 'results', label: 'Results', href: '#/teacher/results', hint: data.loaded && submitted ? submitted : null },
+    { id: 'analytics', label: 'Analytics', href: '#/teacher/analytics' },
+  ];
+
+  let page;
+  const m = route.match(/^\/(class|test|results)\/([\w-]+)$/);
+  if (route === '/new') page = <NewTest store={store} say={say} />;
+  else if (m?.[1] === 'class') page = <ClassPage store={store} id={m[2]} say={say} reload={reload} />;
+  else if (m?.[1] === 'test') page = <TestPage store={store} id={m[2]} say={say} reload={reload} attempts={data.attempts} />;
+  else if (m?.[1] === 'results') page = <ResultsDetail store={store} id={m[2]} data={data} />;
+  else if (tab === 'tests') page = <TestsTab data={data} />;
+  else if (tab === 'results') page = <ResultsTab data={data} />;
+  else if (tab === 'analytics') page = <AnalyticsTab data={data} published={published} submitted={submitted} />;
+  else page = <ClassesTab store={store} data={data} say={say} reload={reload} />;
+
+  return (
+    <div className="ui-page t-app">
+      {ribbon}
+      <Masthead area="teacher">
+        <span className="ui-who">{me.teacher.name} · {me.school?.name}</span>
+        {store.mode === 'local' && !demo && <span className="ui-pill warn" title="Saved in this browser only">This device only</span>}
+        <button type="button" className="ui-link" onClick={signOut}>{demo ? 'Leave demo' : 'Sign out'}</button>
+      </Masthead>
+      <TabBar tabs={tabs} current={tab} label="Teacher" aside={<MicButton state={voice} onClick={onMic} />} />
+      <main className="ui-main">
+        <p className="t-status" role="status" aria-live="polite">{status}</p>
+        {page}
+      </main>
+      <VoiceDock
+        state={voice}
+        said={dock.said}
+        heard={dock.heard}
+        hint="Try: “open tests”, “open class 8 B”, “how did the class do”"
+        onMic={onMic}
+        onClose={voice === 'off' ? () => setDock({ said: '', heard: '' }) : undefined}
+      />
+    </div>
+  );
+}
+
+// ───────────────────────────── sign in, with a one-click demo ─────────────────────────────
+
+function SignIn({ store, onDone }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const act = async (fn) => {
+    setBusy(true);
+    setMsg('');
+    try {
+      await fn();
+    } catch (e) {
+      setMsg(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="t-signin">
+      <section className="ui-sheet t-signin-form" aria-labelledby="signin-h">
+        <PageHead eyebrow="Teacher" title={creating ? 'Create your account' : 'Sign in'} />
+        <p className="muted">
+          {store.mode === 'local'
+            ? 'No online database is set up, so everything is saved in this browser only. Any email works.'
+            : creating ? 'Use your school email and at least 8 characters for the password.' : 'Use your email and password.'}
+        </p>
+        <form
+          className="t-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            act(async () => {
+              if (creating) await store.signUp(email, password);
+              else await store.signIn(email, password);
+              onDone();
+            });
+          }}
+        >
+          <label className="field">
+            <span>Email</span>
+            <input type="email" required={store.mode !== 'local'} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          </label>
+          {store.mode !== 'local' && (
+            <label className="field">
+              <span>Password</span>
+              <input type="password" required minLength={creating ? 8 : undefined} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={creating ? 'new-password' : 'current-password'} />
+            </label>
+          )}
+          <button className="btn primary big" disabled={busy}>
+            {store.mode === 'local' ? 'Continue' : creating ? 'Create account' : 'Sign in'}
+          </button>
+        </form>
+        {store.mode !== 'local' && (
+          <button type="button" className="ui-linkbtn t-switch" onClick={() => { setCreating(!creating); setMsg(''); }}>
+            {creating ? 'I already have an account' : 'First time? Create an account'}
+          </button>
+        )}
+        <p role="alert" className="t-error">{msg}</p>
+      </section>
+
+      <section className="ui-sheet ruled t-try" aria-labelledby="try-h">
+        <p className="ui-section-title">No account needed</p>
+        <h2 id="try-h">Try it now</h2>
+        <p>Open a sample school with one class of six students and a ready test. Click around, publish, and join the test as a student in this browser.</p>
+        <ul className="t-try-list">
+          <li>Class 8 B, six sample students</li>
+          <li>Photosynthesis test, code <strong className="ui-code">427 913</strong></li>
+          <li>AI paper drafting, results and analytics</li>
+        </ul>
+        <button type="button" className="btn primary big" disabled={busy} onClick={() => act(async () => { await enterDemo(); window.location.reload(); })}>
+          Open the demo school
+        </button>
+      </section>
+    </div>
+  );
+}
+
+function Onboard({ store, onDone }) {
+  const [school, setSchool] = useState('');
+  const [name, setName] = useState('');
+  const [msg, setMsg] = useState('');
+  return (
+    <section className="ui-sheet t-narrow" aria-labelledby="onboard-h">
+      <PageHead eyebrow="One-time setup" title="Your school" />
+      <form
+        className="t-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await store.onboard({ schoolName: school, teacherName: name });
+            onDone();
+          } catch (err) {
+            setMsg(err.message);
+          }
+        }}
+      >
+        <label className="field"><span>School name</span><input required value={school} onChange={(e) => setSchool(e.target.value)} /></label>
+        <label className="field"><span>Your name</span><input required value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <div className="t-row">
+          <button className="btn primary big">Continue</button>
+          <button type="button" className="btn quiet" onClick={() => { setSchool(DEMO_SCHOOL); setName('Demo Teacher'); }}>Fill in demo names</button>
+        </div>
+      </form>
+      <p role="alert" className="t-error">{msg}</p>
+    </section>
+  );
+}
+
+// ───────────────────────────── Classes tab ─────────────────────────────
+
+function ClassesTab({ store, data, say, reload }) {
+  const [name, setName] = useState('');
+  const [section, setSection] = useState('');
+  const { classes, counts, loaded } = data;
+  if (!loaded) return <p className="muted">Loading…</p>;
+  return (
+    <>
+      <PageHead title="Classes" sub="Each class has a list of students. Students join a test by saying their name, which is matched to this list." />
+      <div className="ui-grid-2">
+        <section className="ui-sheet" aria-label="Your classes">
+          {classes.length ? (
+            <ul className="ui-rows">
+              {classes.map((c) => (
+                <li key={c.id}>
+                  <a className="ui-row" href={`#/teacher/class/${c.id}`}>
+                    <span className="t-avatar" aria-hidden="true">{(c.name.match(/\d+/) || [c.name[0]])[0]}{c.section}</span>
+                    <span className="ui-row-main">
+                      <span className="ui-row-title">{className(c)}</span>
+                      <span className="ui-row-sub">{counts[c.id] ?? '…'} students</span>
+                    </span>
+                    <span className="ui-row-end"><span className="ui-chev" aria-hidden="true">›</span></span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty
+              title="No classes yet"
+              action={
+                <button type="button" className="btn" onClick={async () => { try { const r = await seedDemo(store); say(`Demo class and backup test added. Test code ${r.code}.`); reload(); } catch (e) { say(e.message); } }}>
+                  Add the demo class and backup test
+                </button>
+              }
+            >
+              Add a class on the right, then paste its list of students.
+            </Empty>
+          )}
+        </section>
+        <section className="ui-sheet" aria-labelledby="add-class-h">
+          <h2 id="add-class-h">Add a class</h2>
+          <form
+            className="t-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const c = await store.createClass({ name, section });
+                setName('');
+                setSection('');
+                say(`Added ${className(c)}.`);
+                go(`/class/${c.id}`);
+              } catch (err) {
+                say(err.message);
+              }
+            }}
+          >
+            <div className="t-row">
+              <label className="field grow"><span>Class</span><input required placeholder="Class 8" value={name} onChange={(e) => setName(e.target.value)} /></label>
+              <label className="field"><span>Section</span><input placeholder="B" value={section} onChange={(e) => setSection(e.target.value)} size={4} /></label>
+            </div>
+            <button className="btn primary">Add class</button>
+          </form>
+        </section>
+      </div>
+    </>
+  );
+}
+
+// ───────────────────────────── Tests tab ─────────────────────────────
+
+function TestsTab({ data }) {
+  const { tests, classes, attempts, loaded } = data;
+  const byId = useMemo(() => Object.fromEntries(classes.map((c) => [c.id, c])), [classes]);
+  if (!loaded) return <p className="muted">Loading…</p>;
+  return (
+    <>
+      <PageHead
+        title="Tests"
+        sub="The AI drafts a paper from your chapters. You check every question, then publish it with a code."
+        actions={<a className="btn primary" href="#/teacher/new">New test</a>}
+      />
+      <section className="ui-sheet" aria-label="Your tests">
+        {tests.length ? (
+          <ul className="ui-rows">
+            {tests.map((t) => {
+              const done = attempts.filter((a) => a.test_id === t.id && a.submitted_at).length;
+              return (
+                <li key={t.id}>
+                  <a className="ui-row" href={`#/teacher/test/${t.id}`}>
+                    <span className="ui-row-main">
+                      <span className="ui-row-title">{t.title || 'Untitled test'}</span>
+                      <span className="ui-row-sub">
+                        {[className(byId[t.class_id]), t.subject, `${(t.questions || []).length} questions`, t.duration_min ? `${t.duration_min} min` : null].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    <span className="ui-row-end">
+                      {t.status === 'published' && <span className="t-code-tag">Code <strong className="ui-code">{spacedCode(t.code)}</strong></span>}
+                      {done > 0 && <span>{done} submitted</span>}
+                      <span className={`ui-pill ${t.status === 'published' ? 'good' : 'warn'}`}>{t.status === 'published' ? 'Published' : 'Draft'}</span>
+                      <span className="ui-chev" aria-hidden="true">›</span>
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <Empty title="No tests yet" action={<a className="btn primary" href="#/teacher/new">Create the first test</a>}>
+            Ask the AI to draft one, upload a PDF, or type the questions.
+          </Empty>
+        )}
+      </section>
+    </>
+  );
+}
+
+// ───────────────────────────── Results tab ─────────────────────────────
+
+function ResultsTab({ data }) {
+  const { tests, classes, attempts, counts, loaded } = data;
+  if (!loaded) return <p className="muted">Loading…</p>;
+  const shown = tests.filter((t) => t.status === 'published' || attempts.some((a) => a.test_id === t.id));
+  return (
+    <>
+      <PageHead title="Results" sub="Who has joined and submitted each test. Every submission is sealed: the seal code proves the answers were not changed afterwards." />
+      <section className="ui-sheet" aria-label="Tests with results">
+        {shown.length ? (
+          <ul className="ui-rows">
+            {shown.map((t) => {
+              const mine = attempts.filter((a) => a.test_id === t.id);
+              const done = mine.filter((a) => a.submitted_at).length;
+              const size = counts[t.class_id] || 0;
+              const pct = size ? Math.round((done / size) * 100) : 0;
+              const cls = classes.find((c) => c.id === t.class_id);
+              return (
+                <li key={t.id}>
+                  <a className="ui-row" href={`#/teacher/results/${t.id}`}>
+                    <span className="ui-row-main">
+                      <span className="ui-row-title">{t.title}</span>
+                      <span className="ui-row-sub">{className(cls)} · code {spacedCode(t.code)}</span>
+                    </span>
+                    <span className="ui-row-end t-progress">
+                      <span className="ui-bar good" style={{ width: 120 }}><span style={{ width: `${pct}%` }} /></span>
+                      <span><strong>{done}</strong> of {size} submitted</span>
+                      <span className="ui-chev" aria-hidden="true">›</span>
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <Empty title="No results yet">Publish a test and share its code. Results appear here as students join and submit.</Empty>
+        )}
+      </section>
+    </>
+  );
+}
+
+function ResultsDetail({ store, id, data }) {
+  const [students, setStudents] = useState(null);
+  const t = data.tests.find((x) => x.id === id);
+  useEffect(() => {
+    if (t?.class_id) store.listStudents(t.class_id).then(setStudents);
+    else setStudents([]);
+  }, [store, t?.class_id]);
+  if (!data.loaded || students === null) return <p className="muted">Loading…</p>;
+  if (!t) return <p>Test not found. <a href="#/teacher/results">Back to results</a></p>;
+  const mine = data.attempts.filter((a) => a.test_id === id);
+  const rows = students.map((s) => ({ s, a: mine.find((a) => a.student_id === s.id) }));
+  const done = mine.filter((a) => a.submitted_at).length;
+  const writing = mine.length - done;
+  return (
+    <>
+      <a className="ui-back" href="#/teacher/results">← All results</a>
+      <PageHead eyebrow="Results" title={t.title} sub={`${className(data.classes.find((c) => c.id === t.class_id))} · code ${spacedCode(t.code)}`} />
+      <div className="ui-stats">
+        <Stat value={done} label="Submitted" tone="good" />
+        <Stat value={writing} label="Still writing" />
+        <Stat value={Math.max(0, students.length - mine.length)} label="Not started" tone={students.length - mine.length ? 'warn' : undefined} />
+      </div>
+      <section className="ui-sheet t-table-wrap" aria-label="Students">
+        <table className="t-table">
+          <thead><tr><th>Roll</th><th>Name</th><th>Status</th><th>Started</th><th>Submitted</th><th>Seal</th><th>Marks</th></tr></thead>
+          <tbody>
+            {rows.map(({ s, a }) => (
+              <tr key={s.id}>
+                <td>{s.roll}</td>
+                <td><strong>{s.name}</strong></td>
+                <td>{a?.submitted_at ? <span className="ui-pill good">Submitted</span> : a ? <span className="ui-pill live">Writing</span> : <span className="ui-pill">Not started</span>}</td>
+                <td>{when(a?.started_at)}</td>
+                <td>{when(a?.submitted_at)}</td>
+                <td className="ui-code">{a?.seal ? `${a.seal.slice(0, 4)} ${a.seal.slice(4)}` : '—'}</td>
+                <td className="muted">{a?.submitted_at ? 'Not marked yet' : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </>
+  );
+}
+
+// ───────────────────────────── Analytics tab ─────────────────────────────
+
+function AnalyticsTab({ data, published, submitted }) {
+  const { tests, classes, attempts, counts, loaded } = data;
+  if (!loaded) return <p className="muted">Loading…</p>;
+  const students = Object.values(counts).reduce((a, b) => a + b, 0);
+  const live = tests.filter((t) => t.status === 'published');
+  const finished = attempts.filter((a) => a.submitted_at && a.started_at);
+  const avgMin = finished.length
+    ? Math.round(finished.reduce((s, a) => s + (Date.parse(a.submitted_at) - Date.parse(a.started_at)), 0) / finished.length / 60000)
+    : null;
+  return (
+    <>
+      <PageHead title="Analytics" sub="How your classes are doing across tests." />
+      <div className="ui-stats">
+        <Stat value={classes.length} label="Classes" />
+        <Stat value={students} label="Students" />
+        <Stat value={published} label="Published tests" />
+        <Stat value={submitted} label="Submissions" tone={submitted ? 'good' : undefined} />
+        <Stat value={avgMin == null ? '—' : `${avgMin} min`} label="Average time to submit" />
+      </div>
+      <section className="ui-sheet" aria-labelledby="by-test-h">
+        <div className="ui-sheet-head"><h2 id="by-test-h">Submission by test</h2></div>
+        {live.length ? (
+          <ul className="t-bars">
+            {live.map((t) => {
+              const size = counts[t.class_id] || 0;
+              const done = attempts.filter((a) => a.test_id === t.id && a.submitted_at).length;
+              const pct = size ? Math.round((done / size) * 100) : 0;
+              return (
+                <li key={t.id}>
+                  <span className="t-bars-label"><a href={`#/teacher/results/${t.id}`}>{t.title}</a><span className="muted"> · {className(classes.find((c) => c.id === t.class_id))}</span></span>
+                  <span className="ui-bar good" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+                  <span className="t-bars-num">{done}/{size} · {pct}%</span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <Empty title="Nothing to show yet">Publish a test to see who joins and submits.</Empty>
+        )}
+      </section>
+      <p className="muted small">Marks by question and by marking point appear here once answers are marked.</p>
+    </>
+  );
+}
+
+// ───────────────────────────── a class and its list ─────────────────────────────
+
+function ClassPage({ store, id, say, reload }) {
+  const [cls, setCls] = useState(null);
+  const [students, setStudents] = useState([]);
+  const [text, setText] = useState('');
+  const parsed = useMemo(() => parseClassList(text), [text]);
+  const load = useCallback(async () => {
+    setCls((await store.listClasses()).find((c) => c.id === id) || false);
+    setStudents(await store.listStudents(id));
+  }, [store, id]);
+  useEffect(() => { load().catch((e) => say(e.message)); }, [load, say]);
+
+  if (cls === null) return <p className="muted">Loading…</p>;
+  if (!cls) return <p>Class not found. <a href="#/teacher/classes">Back</a></p>;
+  return (
+    <>
+    <a className="ui-back" href="#/teacher/classes">← All classes</a>
+    <section className="ui-sheet t-card" aria-labelledby="class-h">
+      <PageHead eyebrow="Class" title={<span id="class-h">{className(cls)}</span>} sub={`${students.length} ${students.length === 1 ? 'student' : 'students'}`} />
+      {students.length ? (
+        <table className="t-table narrow">
+          <thead><tr><th>Roll</th><th>Name</th></tr></thead>
+          <tbody>{students.map((s) => <tr key={s.id}><td>{s.roll}</td><td>{s.name}</td></tr>)}</tbody>
+        </table>
+      ) : (
+        <p className="muted">No students yet.</p>
+      )}
+      <h2>{students.length ? 'Replace the class list' : 'Paste the class list'}</h2>
+      <p className="muted">One student per line: roll number, then name. For example: <code>14, Riya Sharma</code>. Copy straight from a spreadsheet.</p>
+      <label className="field">
+        <span>Class list</span>
+        <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'11, Aarav Mehta\n12, Kavya Iyer'} />
+      </label>
+      {text && (
+        <p aria-live="polite">
+          Found {parsed.rows.length} {parsed.rows.length === 1 ? 'student' : 'students'}.
+          {parsed.problems.length > 0 && <span className="t-error"> {parsed.problems.length} {parsed.problems.length === 1 ? 'line needs' : 'lines need'} fixing.</span>}
+        </p>
+      )}
+      {parsed.problems.length > 0 && <ul className="t-warn">{parsed.problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+      <div className="t-row">
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!parsed.rows.length || parsed.problems.length > 0}
+          onClick={async () => {
+            if (students.length && !window.confirm(`Replace the ${students.length} students in ${className(cls)}?`)) return;
+            try {
+              await store.replaceStudents(id, parsed.rows);
+              setText('');
+              say(`Saved ${parsed.rows.length} students in ${className(cls)}.`);
+              load();
+              reload?.();
+            } catch (e) {
+              say(e.message);
+            }
+          }}
+        >
+          Save class list
+        </button>
+        <button
+          type="button"
+          className="btn danger"
+          onClick={async () => {
+            if (!window.confirm(`Delete ${className(cls)} and its class list? Tests stay, without a class.`)) return;
+            await store.deleteClass(id);
+            say(`Deleted ${className(cls)}.`);
+            go('/classes');
+          }}
+        >
+          Delete class
+        </button>
+      </div>
+    </section>
+    </>
+  );
+}
+
+// ───────────────────────────── new test: ask the AI, upload, or type ─────────────────────────────
+
+const emptyRequest = { board: 'CBSE', className: '', subject: '', chapters: '', syllabus: '', written: 4, mcq: 2, totalMarks: 20, language: 'en-IN' };
+
+function NewTest({ store, say }) {
+  const [classes, setClasses] = useState([]);
+  const [classId, setClassId] = useState('');
+  const [req, setReq] = useState(emptyRequest);
+  const [minutes, setMinutes] = useState(30);
+  const [ai, setAi] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    store.listClasses().then(setClasses);
+    fetch('/api/paper').then((r) => r.json()).then((d) => setAi(!!d.enabled)).catch(() => setAi(false));
+  }, [store]);
+  const set = (k) => (e) => setReq({ ...req, [k]: e.target.type === 'number' ? Number(e.target.value) : e.target.value });
+  const cls = classes.find((c) => c.id === classId);
+
+  const create = async (fields) => {
+    const t = await store.saveTest({
+      class_id: classId || null,
+      subject: req.subject,
+      board: req.board,
+      chapters: req.chapters,
+      syllabus: req.syllabus,
+      language: req.language,
+      duration_min: Number(minutes) || 0,
+      extra_time: true,
+      total_marks: Number(req.totalMarks) || 0,
+      ...fields,
+    });
+    go(`/test/${t.id}`);
+  };
+
+  const draft = async () => {
+    setBusy('ai');
+    setMsg('');
+    try {
+      const input = normalizePaperInput({ ...req, className: req.className || (cls ? cls.name : '') });
+      const r = await fetch('/api/paper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input }) });
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || `The AI service answered ${r.status}.`);
+      say(`The AI drafted ${d.questions.length} questions. Check each one, edit or remove, then approve and publish.`);
+      await create({ title: d.title || `${req.subject} test`, source: 'ai', questions: d.questions, warnings: d.warnings, request: input });
+    } catch (e) {
+      setMsg(e.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const upload = async (file) => {
+    if (!file) return;
+    setBusy('pdf');
+    setMsg('');
+    try {
+      const r = await fileToText(file);
+      if (r.scanned) throw new Error(`${file.name} looks like a scanned paper with no text. Use a PDF made from a typed document.`);
+      const p = parsePaper(r.text);
+      const questions = p.questions.map((q) => ({
+        type: q.type, text: q.text, marks: q.marks || 1, chapter: req.chapters || '', concept: '',
+        options: q.options || [], answer_index: -1, rubric: [], model_answer: '',
+      }));
+      const checked = validatePaper({ questions });
+      if (p.minutes) setMinutes(p.minutes);
+      say(`Read ${r.pages} ${r.pages === 1 ? 'page' : 'pages'} and found ${questions.length} questions. Add marking points and correct options, then publish.`);
+      await create({ title: p.title || file.name.replace(/\.[^.]+$/, ''), source: 'pdf', questions: checked.questions, warnings: checked.warnings, duration_min: p.minutes || Number(minutes) || 0 });
+    } catch (e) {
+      setMsg(e.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  return (
+    <>
+    <a className="ui-back" href="#/teacher/tests">← All tests</a>
+    <section className="ui-sheet t-card" aria-labelledby="new-h">
+      <PageHead eyebrow="New test" title={<span id="new-h">Draft a question paper</span>} sub="Tell the AI what to test. It drafts a paper that can be answered by voice, with marking points for each question. You check every question before anything reaches students." />
+      <form onSubmit={(e) => { e.preventDefault(); draft(); }} className="t-form">
+        <div className="t-grid">
+          <label className="field"><span>Class</span>
+            <select value={classId} onChange={(e) => setClassId(e.target.value)}>
+              <option value="">Choose a class</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{className(c)}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Subject</span><input required value={req.subject} onChange={set('subject')} placeholder="Science" /></label>
+          <label className="field"><span>Board</span><input value={req.board} onChange={set('board')} placeholder="CBSE" /></label>
+          <label className="field"><span>Language of the paper</span>
+            <select value={req.language} onChange={set('language')}>{LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          </label>
+        </div>
+        <label className="field"><span>Chapters to test</span><input value={req.chapters} onChange={set('chapters')} placeholder="Photosynthesis; Nutrition in plants" /></label>
+        <label className="field">
+          <span>Syllabus or notes (optional, recommended)</span>
+          <textarea rows={5} value={req.syllabus} onChange={set('syllabus')} placeholder="Paste the syllabus points or your notes for these chapters. The AI uses only what you give it." />
+        </label>
+        <div className="t-grid">
+          <label className="field"><span>Written questions</span><input type="number" min={0} max={30} value={req.written} onChange={set('written')} /></label>
+          <label className="field"><span>Multiple-choice questions</span><input type="number" min={0} max={30} value={req.mcq} onChange={set('mcq')} /></label>
+          <label className="field"><span>Total marks</span><input type="number" min={1} max={200} value={req.totalMarks} onChange={set('totalMarks')} /></label>
+          <label className="field"><span>Time (minutes, before extra time)</span><input type="number" min={0} max={600} value={minutes} onChange={(e) => setMinutes(e.target.value)} /></label>
+        </div>
+        <div className="t-row">
+          <button className="btn primary big" disabled={!!busy || ai === false || (!req.chapters && !req.syllabus)}>
+            {busy === 'ai' ? 'Drafting… (up to a minute)' : 'Draft the paper with AI'}
+          </button>
+          <button type="button" className="btn quiet" onClick={() => { setReq({ ...DEMO_REQUEST }); setMinutes(30); const c8 = classes.find((c) => c.name === 'Class 8'); if (c8) setClassId(c8.id); }}>
+            Fill in the demo request
+          </button>
+        </div>
+        {ai === false && <p className="t-warn-line">AI drafting is off: no AI key is set on the server. Upload or type the paper instead.</p>}
+      </form>
+      <p role="alert" className="t-error">{msg}</p>
+
+      <h2>Or bring your own paper</h2>
+      <div className="t-row">
+        <label className="btn">
+          {busy === 'pdf' ? 'Reading…' : 'Upload a PDF or text file'}
+          <input type="file" accept=".pdf,.txt,application/pdf,text/plain" className="sr-only" onChange={(e) => upload(e.target.files?.[0])} />
+        </label>
+        <button type="button" className="btn" onClick={() => create({ title: `${req.subject || 'New'} test`, source: 'typed', questions: [], warnings: [] }).catch((e) => setMsg(e.message))}>
+          Type the questions myself
+        </button>
+      </div>
+    </section>
+    </>
+  );
+}
+
+// ───────────────────────────── review, edit, approve, publish ─────────────────────────────
+
+const blankQuestion = () => ({ type: 'text', text: '', marks: 2, chapter: '', concept: '', options: [], answer_index: -1, rubric: [{ point: '', marks: 2 }], model_answer: '' });
+
+function TestPage({ store, id, say, reload }) {
+  const [t, setT] = useState(null);
+  const [classes, setClasses] = useState([]);
+  const [dirty, setDirty] = useState(false);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    Promise.all([store.getTest(id), store.listClasses()]).then(([test, cs]) => {
+      setT(test || false);
+      setClasses(cs);
+    }).catch((e) => say(e.message));
+  }, [store, id, say]);
+  const check = useMemo(() => (t ? validatePaper({ questions: t.questions }, { totalMarks: t.total_marks }) : null), [t]);
+  // Spoken "publish this test" / "unpublish" arrive from the Voice button as an event.
+  const voiceAct = useRef(null);
+  useEffect(() => {
+    const on = (e) => voiceAct.current?.(e.detail);
+    window.addEventListener('awaaz:teacher', on);
+    return () => window.removeEventListener('awaaz:teacher', on);
+  }, []);
+
+  if (t === null) return <p className="muted">Loading…</p>;
+  if (!t) return <p>Test not found. <a href="#/teacher/tests">Back</a></p>;
+  const published = t.status === 'published';
+  const edit = (patch) => {
+    setT({ ...t, ...patch });
+    setDirty(true);
+  };
+  const editQ = (k, patch) => edit({ questions: t.questions.map((q, i) => (i === k ? { ...q, ...patch } : q)) });
+  const total = t.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0);
+
+  const save = async () => {
+    const saved = await store.saveTest({ ...t, warnings: check.warnings, total_marks: Number(t.total_marks) || total });
+    setT(saved);
+    setDirty(false);
+    return saved;
+  };
+  const run = async (what, fn) => {
+    setBusy(what);
+    setMsg('');
+    try {
+      await fn();
+    } catch (e) {
+      setMsg(e.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const publish = () => run('publish', async () => {
+    const visual = check.warnings.filter((w) => w.kind === 'visual').length;
+    const others = check.warnings.length - visual;
+    if (visual && !window.confirm(`${visual} ${visual === 1 ? 'question may need' : 'questions may need'} eyes to answer. Publish anyway?`)) return;
+    if (!visual && others && !window.confirm(`There ${others === 1 ? 'is 1 thing' : `are ${others} things`} to check. Publish anyway?`)) return;
+    const saved = await save();
+    const code = await store.publishTest(saved.id);
+    setT(await store.getTest(saved.id));
+    say(`Published. Test code ${code}.`);
+    reload?.();
+  });
+  const unpublish = () => run('unpublish', async () => {
+    await store.unpublishTest(t.id);
+    setT(await store.getTest(t.id));
+    say('Unpublished. The code stays the same when you publish again.');
+    reload?.();
+  });
+  voiceAct.current = (what) => {
+    if (what === 'publish' && !published && t.questions.length) publish();
+    if (what === 'unpublish' && published) unpublish();
+  };
+
+  return (
+    <>
+    <a className="ui-back" href="#/teacher/tests">← All tests</a>
+    <section className="ui-sheet t-card" aria-labelledby="test-h">
+      <div className="t-head">
+        <PageHead eyebrow={t.source === 'ai' ? 'AI draft' : t.source === 'pdf' ? 'From a PDF' : 'Typed'} title={<span id="test-h">{t.title || 'Untitled test'}</span>} />
+        <span className={`ui-pill ${published ? 'good' : 'warn'}`}>{published ? 'Published' : 'Draft'}</span>
+      </div>
+      <p className="muted">
+        {t.source === 'ai' ? 'Drafted by AI. Check every question: edit it, or remove it.' : t.source === 'pdf' ? 'Read from an uploaded paper. Add marking points and correct options.' : 'Typed by you.'}
+        {' '}Nothing reaches students until you publish.
+      </p>
+
+      {published && (
+        <div className="t-code" role="group" aria-label="Test code">
+          <span>Test code</span>
+          <strong>{t.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</strong>
+          <span className="muted">Students say this code to join. Unpublish to change the questions.</span>
+        </div>
+      )}
+
+      <fieldset className="t-meta" disabled={published}>
+        <legend className="sr-only">Test details</legend>
+        <div className="t-grid">
+          <label className="field"><span>Title</span><input value={t.title} onChange={(e) => edit({ title: e.target.value })} /></label>
+          <label className="field"><span>Class</span>
+            <select value={t.class_id || ''} onChange={(e) => edit({ class_id: e.target.value || null })}>
+              <option value="">No class</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{className(c)}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Subject</span><input value={t.subject} onChange={(e) => edit({ subject: e.target.value })} /></label>
+          <label className="field"><span>Time (minutes)</span><input type="number" min={0} max={600} value={t.duration_min} onChange={(e) => edit({ duration_min: Number(e.target.value) })} /></label>
+          <label className="field"><span>Total marks</span><input type="number" min={0} max={200} value={t.total_marks} onChange={(e) => edit({ total_marks: Number(e.target.value) })} /></label>
+          <label className="field inline"><input type="checkbox" checked={t.extra_time !== false} onChange={(e) => edit({ extra_time: e.target.checked })} /><span>Add compensatory time (20 min per hour)</span></label>
+        </div>
+      </fieldset>
+
+      {check.warnings.length > 0 && (
+        <div className="t-warnbox" role="region" aria-label="Things to check">
+          <h2>Check before publishing ({check.warnings.length})</h2>
+          <ul>{check.warnings.map((w, i) => <li key={i} className={w.kind === 'visual' ? 'is-visual' : ''}>{w.message}</li>)}</ul>
+        </div>
+      )}
+
+      <h2>Questions <span className="muted">({t.questions.length}, {total} marks)</span></h2>
+      <ol className="t-questions">
+        {t.questions.map((q, k) => (
+          <li key={k} className={`t-q ${check.warnings.some((w) => w.q === k && w.kind === 'visual') ? 'is-visual' : ''}`}>
+            <fieldset disabled={published}>
+              <legend>Question {k + 1}{q.concept ? ` · ${q.concept}` : ''}</legend>
+              <div className="t-grid">
+                <label className="field"><span>Type</span>
+                  <select value={q.type} onChange={(e) => editQ(k, e.target.value === 'mcq' ? { type: 'mcq', options: q.options.length ? q.options : ['', '', '', ''], answer_index: q.answer_index } : { type: 'text', options: [], answer_index: -1 })}>
+                    <option value="text">Written answer</option>
+                    <option value="mcq">Multiple choice</option>
+                  </select>
+                </label>
+                <label className="field"><span>Marks</span><input type="number" min={0} step={0.5} value={q.marks} onChange={(e) => editQ(k, { marks: Number(e.target.value) })} /></label>
+                <label className="field"><span>Chapter</span><input value={q.chapter} onChange={(e) => editQ(k, { chapter: e.target.value })} /></label>
+                <label className="field"><span>Concept tested</span><input value={q.concept} onChange={(e) => editQ(k, { concept: e.target.value })} /></label>
+              </div>
+              <label className="field"><span>Question (read aloud to the student)</span><textarea rows={2} value={q.text} onChange={(e) => editQ(k, { text: e.target.value })} /></label>
+              {q.type === 'mcq' && (
+                <div className="t-options" role="group" aria-label={`Options for question ${k + 1}`}>
+                  {q.options.map((o, j) => (
+                    <div key={j} className="t-option">
+                      <label className="t-correct">
+                        <input type="radio" name={`ans-${k}`} checked={q.answer_index === j} onChange={() => editQ(k, { answer_index: j })} />
+                        <span className="sr-only">Option {OPTION_LETTERS[j]} is correct</span>
+                      </label>
+                      <label className="field grow"><span>Option {OPTION_LETTERS[j]}</span>
+                        <input value={o} onChange={(e) => editQ(k, { options: q.options.map((x, i) => (i === j ? e.target.value : x)) })} />
+                      </label>
+                    </div>
+                  ))}
+                  <p className="muted">Choose the round button next to the correct option.</p>
+                </div>
+              )}
+              <div className="t-rubric">
+                <p className="t-label">Marking points (used to suggest marks; you decide)</p>
+                {q.rubric.map((r, j) => (
+                  <div key={j} className="t-row">
+                    <label className="field grow"><span className="sr-only">Point {j + 1}</span>
+                      <input value={r.point} placeholder="What a good answer says" onChange={(e) => editQ(k, { rubric: q.rubric.map((x, i) => (i === j ? { ...x, point: e.target.value } : x)) })} />
+                    </label>
+                    <label className="field"><span className="sr-only">Marks for point {j + 1}</span>
+                      <input type="number" min={0} step={0.5} value={r.marks} size={4} onChange={(e) => editQ(k, { rubric: q.rubric.map((x, i) => (i === j ? { ...x, marks: Number(e.target.value) } : x)) })} />
+                    </label>
+                    <button type="button" className="btn quiet" aria-label={`Remove point ${j + 1}`} onClick={() => editQ(k, { rubric: q.rubric.filter((_, i) => i !== j) })}>Remove</button>
+                  </div>
+                ))}
+                <button type="button" className="btn quiet" onClick={() => editQ(k, { rubric: [...q.rubric, { point: '', marks: 1 }] })}>Add a marking point</button>
+              </div>
+              {q.type === 'text' && (
+                <label className="field"><span>Model answer (for you; never shown to students)</span><textarea rows={2} value={q.model_answer} onChange={(e) => editQ(k, { model_answer: e.target.value })} /></label>
+              )}
+              <button type="button" className="btn danger" onClick={() => edit({ questions: t.questions.filter((_, i) => i !== k) })}>Remove question {k + 1}</button>
+            </fieldset>
+          </li>
+        ))}
+      </ol>
+      {!published && <button type="button" className="btn" onClick={() => edit({ questions: [...t.questions, blankQuestion()] })}>Add a question</button>}
+
+      {!published && t.source === 'ai' && t.request && (
+        <div className="t-redo">
+          <h2>Not right? Ask for a new draft</h2>
+          <label className="field"><span>What should change? (optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Easier questions; more on chlorophyll" /></label>
+          <button
+            type="button"
+            className="btn"
+            disabled={!!busy}
+            onClick={() => run('redo', async () => {
+              if (!window.confirm('Replace all questions with a new AI draft? Your edits will be lost.')) return;
+              const r = await fetch('/api/paper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input: { ...t.request, note } }) });
+              const d = await r.json();
+              if (!r.ok || d.error) throw new Error(d.error || `The AI service answered ${r.status}.`);
+              const saved = await store.saveTest({ ...t, title: d.title || t.title, questions: d.questions, warnings: d.warnings });
+              setT(saved);
+              setDirty(false);
+              say(`New draft: ${d.questions.length} questions.`);
+            })}
+          >
+            {busy === 'redo' ? 'Drafting…' : 'Ask for a new draft'}
+          </button>
+        </div>
+      )}
+
+      <div className="t-actions">
+        {!published ? (
+          <>
+            <button type="button" className="btn" disabled={!dirty || !!busy} onClick={() => run('save', async () => { await save(); say('Draft saved.'); })}>Save draft</button>
+            <button
+              type="button"
+              className="btn primary big"
+              disabled={!t.questions.length || !!busy}
+              onClick={publish}
+            >
+              Approve and publish
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn" onClick={unpublish}>
+            Unpublish to edit
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn danger"
+          onClick={() => run('delete', async () => {
+            if (!window.confirm('Delete this test?')) return;
+            await store.deleteTest(t.id);
+            say('Test deleted.');
+            reload?.();
+            go('/tests');
+          })}
+        >
+          Delete test
+        </button>
+      </div>
+      <p role="alert" className="t-error">{msg}</p>
+    </section>
+    </>
+  );
+}

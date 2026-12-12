@@ -10,9 +10,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource/domine": "^5.3.1",
     "@fontsource/noto-sans": "^5.3.0",
     "@fontsource/noto-sans-devanagari": "^5.3.0",
     "@fontsource/noto-sans-tamil": "^5.3.0",
+    "@supabase/supabase-js": "^2.120.0",
     "pdfjs-dist": "4.10.38",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

@@ -1,0 +1,468 @@
+// Student home: three tabs, Take test · Practice · My results. Every step works three ways:
+//   by voice: "Speak with me" (or any key) starts a spoken guide that asks and listens;
+//   by keys: 1, 2, 3 pick a tab; the code and name boxes take typing;
+//   by click: tabs, buttons and the "Is this you?" list.
+// Voice and clicks share one state, so the screen always shows where the spoken guide is.
+// Take test: 6-digit code (read back, yes/no) → name or roll number (also the microphone check)
+// → "Roll 14, Riya Sharma. Is that you?" → the exam opens.
+import React, { useEffect, useRef, useState } from 'react';
+import { getStudentBackend, spokenCode, saveSession, loadSession } from '../lib/student/session.js';
+import { parseYesNo } from '../lib/commandParser.js';
+import { studentChoice } from '../lib/voiceNav.js';
+import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
+import { speak, listen, stopVoice, sayDigits, canListen } from './voice.js';
+import { Masthead, TabBar, MicButton, PageHead, Empty } from '../ui/Shell.jsx';
+import './student.css';
+
+const LANG = 'en-IN';
+const TAB_HASH = { test: '#/', practice: '#/s/practice', results: '#/s/results' };
+const tabFromHash = () => {
+  const h = window.location.hash;
+  if (h.startsWith('#/s/practice')) return 'practice';
+  if (h.startsWith('#/s/results')) return 'results';
+  return 'test';
+};
+const spaced = (code) => (code ? `${code.slice(0, 3)} ${code.slice(3)}` : '');
+const minutesText = (t) => (t.total_minutes ? `${t.total_minutes} minutes${t.extra_time !== false ? ', including extra time' : ''}` : 'No time limit');
+
+export default function StudentHome() {
+  const [tab, setTab] = useState(tabFromHash);
+  const [step, setStep] = useState('code'); // code → name → pick → joining
+  const [voice, setVoice] = useState('off'); // off | speaking | listening | busy
+  const [said, setSaid] = useState('');
+  const [heard, setHeard] = useState('');
+  const [codeIn, setCodeIn] = useState('');
+  const [nameIn, setNameIn] = useState('');
+  const [test, setTest] = useState(null);
+  const [candidates, setCandidates] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const run = useRef(0);
+  const greeted = useRef(false);
+  const saved = loadSession();
+  const demo = isDemo();
+
+  useEffect(() => {
+    document.title = 'Awaaz Pariksha · Student';
+    const on = () => setTab(tabFromHash());
+    window.addEventListener('hashchange', on);
+    return () => {
+      window.removeEventListener('hashchange', on);
+      stopVoice();
+    };
+  }, []);
+
+  // ── voice plumbing ──
+  const say = async (text, id) => {
+    if (id !== run.current) throw new Error('cancelled');
+    setSaid(text);
+    setVoice('speaking');
+    await speak(text, LANG);
+    if (id !== run.current) throw new Error('cancelled');
+    setVoice('busy');
+  };
+  const hear = async (id) => {
+    setVoice('listening');
+    setHeard('');
+    const t = await listen({ lang: LANG });
+    if (id !== run.current) throw new Error('cancelled');
+    setVoice('busy');
+    setHeard(t);
+    return t;
+  };
+  const begin = (fn) => {
+    const id = ++run.current;
+    fn(id)
+      .catch((e) => {
+        if (e.message !== 'cancelled') setSaid(e.message);
+      })
+      .finally(() => {
+        if (id === run.current) setVoice('off');
+      });
+  };
+  const quiet = () => {
+    run.current++;
+    stopVoice();
+    setVoice('off');
+  };
+  const showTab = (t) => {
+    if (tabFromHash() !== t) window.location.hash = TAB_HASH[t];
+    setTab(t);
+  };
+
+  // ── spoken guide ──
+  const menu = async (id) => {
+    const first = !greeted.current;
+    greeted.current = true;
+    for (let tries = 0; tries < 3; tries++) {
+      await say(first && tries === 0
+        ? 'Welcome to Awaaz Pariksha. Say: take test, practice, or my results. Or press 1, 2 or 3.'
+        : 'Say: take test, practice, or my results.', id);
+      const c = studentChoice(await hear(id));
+      if (c) return choose(c, id);
+    }
+    return say('You can also press 1 for a test, 2 for practice, or 3 for your results.', id);
+  };
+
+  const choose = (c, id) => {
+    showTab(c);
+    if (c === 'practice') return practiceVoice(id);
+    if (c === 'results') return resultsVoice(id);
+    if (step === 'name' && test) return askName(test, id);
+    return askCode(id);
+  };
+
+  const practiceVoice = async (id) => {
+    await say('Practice paper: 8 questions, 5 written and 3 multiple choice. Nothing is marked or sent. Say start to begin, or say take test.', id);
+    const t = await hear(id);
+    if (/\b(start|begin|yes|haan|shuru)\b/i.test(t) || parseYesNo(t) === 'yes') {
+      await say('Opening practice.', id);
+      window.location.hash = '#/practice';
+      return;
+    }
+    const c = studentChoice(t);
+    if (c && c !== 'practice') return choose(c, id);
+    return menu(id);
+  };
+
+  const resultsVoice = async (id) => {
+    const s = loadSession();
+    const line = s?.submitted
+      ? `You submitted ${s.title}. Your seal code is ${s.seal ? sayDigits8(s.seal) : 'saved'}. Your marks will be read here after your teacher checks them.`
+      : 'You have no results yet. Marks are read here after your teacher checks and publishes them.';
+    await say(`${line} Say take test or practice.`, id);
+    const c = studentChoice(await hear(id));
+    if (c && c !== 'results') return choose(c, id);
+    return menu(id);
+  };
+
+  const askCode = async (id, prefix = '') => {
+    setStep('code');
+    for (let tries = 0; tries < 4; tries++) {
+      await say(`${prefix}Say your 6-digit test code, one digit at a time.`, id);
+      prefix = '';
+      const code = spokenCode(await hear(id));
+      if (!code) {
+        prefix = 'I did not get 6 digits. ';
+        continue;
+      }
+      setCodeIn(code);
+      await say(`I heard ${sayDigits(code)}. Is that right? Say yes or no.`, id);
+      if (parseYesNo(await hear(id)) !== 'yes') continue;
+      const t = await lookUp(code);
+      if (!t) {
+        prefix = 'No published test has that code. ';
+        continue;
+      }
+      await say(`${t.title}${t.class ? ` for ${t.class}` : ''}. ${t.questions} questions. ${minutesText(t)}.`, id);
+      return askName(t, id);
+    }
+    return say('Please ask your teacher for the test code. You can also type it in the box.', id);
+  };
+
+  const askName = async (t, id) => {
+    setStep('name');
+    let prefix = '';
+    for (let tries = 0; tries < 4; tries++) {
+      await say(`${prefix}Please say your name.`, id);
+      prefix = '';
+      const spoken = await hear(id);
+      if (!spoken) {
+        prefix = 'I could not hear you. Check that the microphone is on and close to you. ';
+        continue;
+      }
+      setNameIn(spoken);
+      const list = await findMe(t, spoken);
+      for (const m of list) {
+        await say(`Roll ${m.roll}, ${m.name}. Is that you? Say yes or no.`, id);
+        if (parseYesNo(await hear(id)) === 'yes') return join(t, m, id);
+      }
+      prefix = list.length ? 'Sorry. ' : 'I did not find that name in this class. You can also say your roll number. ';
+    }
+    return say('Please ask your teacher for help.', id);
+  };
+
+  // ── shared steps (voice and click both use these) ──
+  const lookUp = async (code) => {
+    const backend = await getStudentBackend();
+    const t = await backend.findTest(code);
+    if (!t) return null;
+    const full = { ...t, code };
+    setTest(full);
+    setCandidates([]);
+    setStep('name');
+    return full;
+  };
+  const findMe = async (t, spoken) => {
+    const backend = await getStudentBackend();
+    const list = await backend.match(t.code, spoken);
+    setCandidates(list);
+    if (list.length) setStep('pick');
+    return list;
+  };
+  const join = async (t, m, id) => {
+    setStep('joining');
+    const backend = await getStudentBackend();
+    const s = await backend.start(t.code, m.student_id);
+    if (s.submitted) {
+      saveSession({ code: t.code, title: t.title, studentName: m.name, roll: m.roll, submitted: true, seal: s.seal });
+      setStep('code');
+      const line = `You have already submitted this test. Your seal code is ${sayDigits8(s.seal)}.`;
+      if (id != null) return say(line, id);
+      setSaid(line);
+      return;
+    }
+    saveSession({ ...s, code: t.code, fetchedAt: Date.now(), studentName: m.name, roll: m.roll });
+    if (id != null) await say(`Welcome, ${m.name.split(' ')[0]}. Opening your test.`, id);
+    window.location.hash = '#/exam';
+  };
+
+  // ── clicks and typing ──
+  const act = async (fn) => {
+    quiet();
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      setSaid(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const onCode = (e) => {
+    e.preventDefault();
+    act(async () => {
+      const code = spokenCode(codeIn);
+      if (!code) return setSaid('Type the 6 digits of the test code.');
+      const t = await lookUp(code);
+      setSaid(t ? `${t.title}. ${t.questions} questions. ${minutesText(t)}. Now type or say your name.` : 'No published test has that code. Check it with your teacher.');
+    });
+  };
+  const onName = (e) => {
+    e.preventDefault();
+    act(async () => {
+      if (!nameIn.trim()) return setSaid('Type your name or roll number.');
+      const list = await findMe(test, nameIn);
+      setSaid(list.length ? 'Is this you? Choose your name.' : 'That name is not in this class. Try your roll number.');
+    });
+  };
+  const restart = () => {
+    quiet();
+    setStep('code');
+    setTest(null);
+    setCandidates([]);
+    setNameIn('');
+    setSaid('');
+    setHeard('');
+  };
+  const tryDemo = () =>
+    act(async () => {
+      const code = await enterDemo();
+      window.location.reload();
+      return code;
+    });
+
+  const micClick = () => {
+    if (voice !== 'off') return quiet();
+    begin((id) => (greeted.current ? choose(tab, id) : menu(id)));
+  };
+
+  // Keys: any key starts the spoken guide; 1, 2, 3 pick a tab; Escape stops speaking.
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = e.target?.tagName;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') return quiet();
+      const c = { 1: 'test', 2: 'practice', 3: 'results' }[e.key];
+      if (c) {
+        e.preventDefault();
+        greeted.current = true;
+        return begin((id) => choose(c, id));
+      }
+      if (['Tab', 'Shift', 'Enter', ' '].includes(e.key) && tag === 'BUTTON') return; // let buttons work
+      if (['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key) || tag === 'A') return;
+      if (voice === 'off') {
+        e.preventDefault();
+        begin((id) => menu(id));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const tabs = [
+    { id: 'test', label: 'Take test', href: TAB_HASH.test, hint: 1, onClick: quiet },
+    { id: 'practice', label: 'Practice', href: TAB_HASH.practice, hint: 2, onClick: quiet },
+    { id: 'results', label: 'My results', href: TAB_HASH.results, hint: 3, onClick: quiet },
+  ];
+
+  return (
+    <div className="ui-page s-page">
+      {demo && (
+        <div className="ui-ribbon"><div className="ui-ribbon-in">
+          <span>Demo mode: sample class and test, saved in this browser only.</span>
+          <button type="button" onClick={() => { leaveDemo(); window.location.reload(); }}>Leave the demo</button>
+        </div></div>
+      )}
+      <Masthead area="student" />
+      <TabBar
+        tabs={tabs}
+        current={tab}
+        label="Student"
+        aside={<MicButton state={voice} onClick={micClick} label="Speak with me" />}
+      />
+
+      <main className="ui-main" onClick={(e) => { if (e.target === e.currentTarget && voice === 'off') micClick(); }}>
+        {!canListen() && (
+          <p className="s-problem" role="alert">This browser cannot hear speech. Use Google Chrome for voice, or type and click instead.</p>
+        )}
+
+        <div className={`s-voice is-${voice}`} aria-hidden={!said && !heard}>
+          <p className="s-said" role="status" aria-live="polite">{said || (voice === 'off' ? 'Press any key, or choose Speak with me, and the app will talk you through it.' : '')}</p>
+          {heard && <p className="s-heard">Heard: “{heard}”</p>}
+        </div>
+
+        {tab === 'test' && (
+          <div className="ui-grid-2">
+            <section className="ui-sheet ruled s-join" aria-labelledby="join-h">
+              <PageHead eyebrow="Take test" title={step === 'code' ? 'Join your test' : test?.title || 'Join your test'} />
+              <ol className="s-steps" aria-label="Steps">
+                <li className={step === 'code' ? 'is-now' : 'is-done'}><span>1</span>Test code</li>
+                <li className={step === 'name' || step === 'pick' ? 'is-now' : step === 'joining' ? 'is-done' : ''}><span>2</span>Your name</li>
+                <li className={step === 'joining' ? 'is-now' : ''}><span>3</span>Start</li>
+              </ol>
+              <h2 id="join-h" className="sr-only">Join your test</h2>
+
+              {step === 'code' && (
+                <form className="s-form" onSubmit={onCode}>
+                  <label htmlFor="s-code" className="s-label">Your 6-digit test code</label>
+                  <div className="s-inline">
+                    <input id="s-code" className="s-code-input" inputMode="numeric" autoComplete="off" maxLength={7} placeholder="000 000"
+                      value={codeIn} onChange={(e) => setCodeIn(e.target.value.replace(/[^\d ]/g, ''))} />
+                    <button className="btn primary big" disabled={busy}>Find my test</button>
+                  </div>
+                  <p className="s-help">Your teacher gives this code. You can also say it: choose Speak with me.</p>
+                  {!demo && (
+                    <p className="s-help">Just looking around? <button type="button" className="s-linkbtn" onClick={tryDemo}>Try the demo test</button> with a sample class.</p>
+                  )}
+                  {demo && <p className="s-help">Demo test code: <strong className="ui-code">427 913</strong>. Try the name Riya Sharma or roll 14.</p>}
+                </form>
+              )}
+
+              {(step === 'name' || step === 'pick') && test && (
+                <div className="s-form">
+                  <dl className="s-facts">
+                    <div><dt>Class</dt><dd>{test.class || '—'}</dd></div>
+                    <div><dt>Questions</dt><dd>{test.questions}</dd></div>
+                    <div><dt>Time</dt><dd>{test.total_minutes ? `${test.total_minutes} min` : 'No limit'}{test.total_minutes && test.extra_time !== false ? <span className="s-fact-note">with extra time</span> : null}</dd></div>
+                    <div><dt>Code</dt><dd className="ui-code">{spaced(test.code)}</dd></div>
+                  </dl>
+                  <form onSubmit={onName} className="s-form">
+                    <label htmlFor="s-name" className="s-label">Your name or roll number</label>
+                    <div className="s-inline">
+                      <input id="s-name" autoComplete="off" value={nameIn} onChange={(e) => setNameIn(e.target.value)} placeholder="Riya Sharma" />
+                      <button className="btn primary big" disabled={busy}>Find me</button>
+                    </div>
+                  </form>
+                  {step === 'pick' && candidates.length > 0 && (
+                    <fieldset className="s-pick">
+                      <legend>Is this you?</legend>
+                      {candidates.map((m) => (
+                        <button key={m.student_id} type="button" className="s-cand" disabled={busy} onClick={() => act(() => join(test, m))}>
+                          <span className="s-roll">Roll {m.roll}</span>
+                          <span className="s-cand-name">{m.name}</span>
+                          <span className="s-cand-go">Start test →</span>
+                        </button>
+                      ))}
+                    </fieldset>
+                  )}
+                  <button type="button" className="s-linkbtn" onClick={restart}>Use a different code</button>
+                </div>
+              )}
+
+              {step === 'joining' && <p className="s-label">Opening your test…</p>}
+            </section>
+
+            <aside className="s-side">
+              {saved && !saved.submitted && saved.attempt_id && (
+                <section className="ui-sheet s-resume" aria-labelledby="resume-h">
+                  <p className="ui-section-title">Unfinished test</p>
+                  <h2 id="resume-h">{saved.title}</h2>
+                  <p className="muted">{saved.studentName}{saved.roll ? ` · Roll ${saved.roll}` : ''}. Your answers are saved.</p>
+                  <a className="btn primary" href="#/exam">Continue the test</a>
+                </section>
+              )}
+              <section className="ui-sheet" aria-labelledby="how-h">
+                <p className="ui-section-title" id="how-h">How it works</p>
+                <ol className="s-how">
+                  <li><strong>Hear each question.</strong> The app reads it aloud.</li>
+                  <li><strong>Answer by speaking.</strong> Your words are written exactly as you say them.</li>
+                  <li><strong>Check and fix.</strong> “Awaaz, read my answer”, or “change water to oxygen”.</li>
+                  <li><strong>Submit.</strong> You get a seal code that proves what you sent.</li>
+                </ol>
+                <p className="s-help">Use headphones, in Google Chrome.</p>
+              </section>
+            </aside>
+          </div>
+        )}
+
+        {tab === 'practice' && (
+          <div className="ui-grid-2">
+            <section className="ui-sheet ruled" aria-labelledby="prac-h">
+              <PageHead eyebrow="Practice" title="Practice paper" sub="Try the voice exam with no marks and no time pressure. Nothing is sent to anyone." />
+              <dl className="s-facts">
+                <div><dt>Questions</dt><dd>8</dd></div>
+                <div><dt>Written</dt><dd>5</dd></div>
+                <div><dt>Multiple choice</dt><dd>3</dd></div>
+                <div><dt>Subject</dt><dd>Science</dd></div>
+              </dl>
+              <h2 id="prac-h" className="sr-only">Practice paper</h2>
+              <div className="s-inline">
+                <a className="btn primary big" href="#/practice">Start practice</a>
+                <span className="s-help">Or say “start” after Speak with me.</span>
+              </div>
+            </section>
+            <aside className="ui-sheet">
+              <p className="ui-section-title">Things you can say</p>
+              <ul className="s-say">
+                <li><q>Awaaz, read my answer</q></li>
+                <li><q>Change carbon dioxide to CO2</q></li>
+                <li><q>Awaaz, undo</q></li>
+                <li><q>Next question</q> · <q>Go to question 4</q></li>
+                <li><q>Read the options</q> · <q>Lock it</q></li>
+                <li><q>Time left</q> · <q>Where am I</q></li>
+                <li><q>Submit</q></li>
+              </ul>
+            </aside>
+          </div>
+        )}
+
+        {tab === 'results' && (
+          <section className="ui-sheet ruled" aria-labelledby="res-h">
+            <PageHead eyebrow="My results" title="My results" sub="Marks appear here, and are read aloud, after your teacher checks them." />
+            <h2 id="res-h" className="sr-only">My results</h2>
+            {saved?.submitted ? (
+              <ul className="ui-rows">
+                <li>
+                  <div className="ui-row">
+                    <div className="ui-row-main">
+                      <span className="ui-row-title">{saved.title}</span>
+                      <span className="ui-row-sub">{saved.studentName}{saved.roll ? ` · Roll ${saved.roll}` : ''}</span>
+                    </div>
+                    <div className="ui-row-end">
+                      {saved.seal && <span>Seal <strong className="ui-code">{saved.seal.slice(0, 4)} {saved.seal.slice(4)}</strong></span>}
+                      <span className="ui-pill warn">Waiting for marks</span>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            ) : (
+              <Empty title="No results yet">When you submit a test, it appears here with its seal code. Marks follow once your teacher checks them.</Empty>
+            )}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+const sayDigits8 = (seal) => `${seal.slice(0, 4).split('').join(' ')}, ${seal.slice(4).split('').join(' ')}`;

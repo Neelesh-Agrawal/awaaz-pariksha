@@ -4,6 +4,9 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleIntent } from './intent.js';
+import { handlePaper } from './paper.js';
+
+const API = { '/api/intent': { handle: handleIntent, limit: 10000 }, '/api/paper': { handle: handlePaper, limit: 40000 } };
 
 const ROOT = fileURLToPath(new URL('../dist/', import.meta.url));
 const PORT = Number(process.env.PORT) || 80;
@@ -21,11 +24,11 @@ const TYPES = {
   '.pdf': 'application/pdf',
 };
 
-async function readBody(req) {
+async function readBody(req, limit = 10000) {
   let s = '';
   for await (const chunk of req) {
     s += chunk;
-    if (s.length > 10000) break;
+    if (s.length > limit) break;
   }
   try {
     return JSON.parse(s);
@@ -37,8 +40,9 @@ async function readBody(req) {
 http
   .createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
-    if (url.pathname === '/api/intent') {
-      const out = await handleIntent(req.method, req.method === 'POST' ? await readBody(req) : null);
+    const api = API[url.pathname];
+    if (api) {
+      const out = await api.handle(req.method, req.method === 'POST' ? await readBody(req, api.limit) : null);
       res.writeHead(out.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify(out.body));
     }

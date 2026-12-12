@@ -1,27 +1,31 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { handleIntent } from './server/intent.js';
+import { handlePaper } from './server/paper.js';
 
-// In development, answer /api/intent the same way the Vercel function and the Docker server do.
-// Put GROQ_API_KEY in a .env file to try the AI helper locally.
-function intentApi(env) {
+// In development, answer /api/* the same way the Vercel functions and the Docker server do.
+// Put GROQ_API_KEY in a .env file to try the AI features locally.
+function localApi(env) {
+  const routes = { '/api/intent': handleIntent, '/api/paper': handlePaper };
   return {
-    name: 'awaaz-intent-api',
+    name: 'awaaz-local-api',
     configureServer(server) {
-      server.middlewares.use('/api/intent', async (req, res) => {
-        let raw = '';
-        for await (const chunk of req) raw += chunk;
-        let body = null;
-        try {
-          body = raw ? JSON.parse(raw) : null;
-        } catch {
-          body = null;
-        }
-        const out = await handleIntent(req.method, body, env);
-        res.statusCode = out.status;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(out.body));
-      });
+      for (const [path, handle] of Object.entries(routes)) {
+        server.middlewares.use(path, async (req, res) => {
+          let raw = '';
+          for await (const chunk of req) raw += chunk;
+          let body = null;
+          try {
+            body = raw ? JSON.parse(raw) : null;
+          } catch {
+            body = null;
+          }
+          const out = await handle(req.method, body, env);
+          res.statusCode = out.status;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(out.body));
+        });
+      }
     },
   };
 }
@@ -29,7 +33,7 @@ function intentApi(env) {
 export default defineConfig(({ mode }) => {
   const env = { ...process.env, ...loadEnv(mode, process.cwd(), '') };
   return {
-    plugins: [react(), intentApi(env)],
+    plugins: [react(), localApi(env)],
     server: { port: 5173 },
     test: { environment: 'node' },
   };

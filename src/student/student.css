@@ -1,0 +1,61 @@
+/* Student home. Big type, big targets, high contrast: many users are low-vision, and every
+   control also has a key or a spoken way in. */
+
+.s-page { font-size: 1.05rem; }
+
+/* what the app is saying, as large text (low-vision readers follow along here) */
+.s-voice { display: grid; gap: 4px; padding: 14px 18px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); border-left: 5px solid var(--line-strong); }
+.s-voice.is-speaking { border-left-color: var(--speaking); background: var(--speaking-bg); }
+.s-voice.is-listening { border-left-color: var(--listening); background: var(--listening-bg); }
+.s-voice.is-busy { border-left-color: var(--ink-3); }
+.s-said { font-size: clamp(1.1rem, 2.6vw, 1.35rem); font-weight: 700; line-height: 1.4; }
+.s-voice.is-off .s-said { font-size: 1rem; font-weight: 400; color: var(--ink-2); }
+.s-heard { color: var(--ink-2); }
+.s-problem { padding: 12px 16px; border-radius: 10px; background: var(--problem-bg); color: var(--problem-ink); font-weight: 700; }
+
+/* steps 1 · 2 · 3 */
+.s-steps { list-style: none; margin: 18px 0 22px; padding: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.s-steps li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: 999px; background: var(--paper-2); border: 1px solid var(--line); color: var(--ink-3); font-weight: 700; font-size: .92rem; }
+.s-steps li span { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); border: 1px solid var(--line-strong); font-size: .8rem; }
+.s-steps li.is-now { color: var(--brand); border-color: color-mix(in srgb, var(--brand) 35%, transparent); background: color-mix(in srgb, var(--brand) 6%, var(--paper)); }
+.s-steps li.is-now span { background: var(--brand); border-color: var(--brand); color: #fff; }
+.s-steps li.is-done { color: var(--green); }
+.s-steps li.is-done span { background: var(--green); border-color: var(--green); color: #fff; }
+
+.s-form { display: grid; gap: 12px; }
+.s-label { font-weight: 700; font-size: 1.1rem; }
+.s-inline { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.s-inline input { flex: 1 1 220px; min-height: 56px; padding: 10px 14px; font-size: 1.15rem; border: 1.5px solid var(--line-strong); border-radius: 10px; background: var(--paper); }
+.s-inline input:focus { border-color: var(--brand); outline: 3px solid color-mix(in srgb, var(--focus) 70%, transparent); outline-offset: 1px; }
+.s-code-input { font-size: 1.7rem !important; letter-spacing: .25em; font-variant-numeric: tabular-nums; text-align: center; max-width: 260px; font-weight: 700; }
+.s-help { color: var(--ink-2); font-size: .95rem; }
+.s-linkbtn { background: none; border: 0; padding: 4px 0; color: var(--brand); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: inherit; justify-self: start; }
+
+.s-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.s-facts > div { background: var(--paper-2); padding: 10px 14px; }
+.s-facts dt { font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.s-facts dd { margin: 2px 0 0; font-weight: 700; }
+.s-fact-note { display: block; font-size: .8rem; font-weight: 400; color: var(--ink-2); }
+
+.s-pick { border: 0; margin: 4px 0 0; padding: 0; display: grid; gap: 10px; }
+.s-pick legend { font-weight: 700; font-size: 1.1rem; margin-bottom: 8px; padding: 0; }
+.s-cand { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 10px 16px; border-radius: 12px; border: 2px solid var(--brand); background: var(--paper); cursor: pointer; text-align: left; }
+.s-cand:hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 6%, var(--paper)); }
+.s-roll { font-size: .9rem; font-weight: 700; color: var(--ink-3); min-width: 64px; }
+.s-cand-name { flex: 1; font-size: 1.2rem; font-weight: 700; color: var(--ink); }
+.s-cand-go { font-weight: 700; color: var(--brand); }
+
+.s-side { display: grid; gap: 16px; }
+.s-resume { border-color: color-mix(in srgb, var(--brand) 35%, var(--line)); display: grid; gap: 8px; justify-items: start; }
+.s-resume h2 { font-size: 1.2rem; }
+.s-how { margin: 10px 0 12px; padding-left: 22px; display: grid; gap: 10px; }
+.s-how li { padding-left: 4px; }
+.s-how strong { display: block; }
+.s-say { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.s-say li { padding: 8px 12px; border-radius: 8px; background: var(--paper-2); border: 1px solid var(--line); }
+.s-say q { quotes: '“' '”'; font-weight: 700; }
+
+@media (max-width: 600px) {
+  .s-cand { flex-wrap: wrap; gap: 4px 12px; }
+  .s-cand-go { width: 100%; }
+}

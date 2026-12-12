@@ -1,0 +1,127 @@
+// Connects the exam engine to a joined test (see StudentHome): loads the teacher's paper, uses
+// the server's clock, saves the answers online as the student goes (debounced), restores them
+// after a crash or on another device, stops the exam when time is up (no "no"), and seals the
+// answers on submit, reading the seal code aloud. Practice (#/practice) stays fully offline.
+import { MODE } from '../lib/engine.js';
+import { getStudentBackend, loadSession, saveSession, secondsLeft } from '../lib/student/session.js';
+
+const SAVE_DELAY_MS = 1500;
+const HARD_STOP_GRACE_MS = 15000;
+const spell = (seal) => `${seal.slice(0, 4).split('').join(' ')}, ${seal.slice(4).split('').join(' ')}`;
+
+export function attachTestSession(engine, hash = window.location.hash) {
+  const s = loadSession();
+
+  if (hash.startsWith('#/practice')) {
+    // Back to the built-in practice paper if a test paper is loaded.
+    if (engine.state.setup.attemptId) engine.applySetup({});
+    return null;
+  }
+  if (!hash.startsWith('#/exam') || !s?.attempt_id || !s.token) return null;
+
+  if (engine.state.setup.attemptId !== s.attempt_id) {
+    engine.applySetup({ title: s.title, questions: s.questions, durationMin: s.duration_min, extraTime: s.extra_time, lang: s.language });
+    engine.set({ setup: { ...engine.state.setup, attemptId: s.attempt_id } });
+  }
+
+  let clock = { started_at: s.started_at, server_now: s.server_now, total_minutes: s.total_minutes, fetchedAt: s.fetchedAt || Date.now() };
+  const fixTimer = () => {
+    const left = secondsLeft(clock, Date.now(), clock.fetchedAt);
+    if (left !== null && engine.state.started) engine.set({ timerEndsAt: Date.now() + left * 1000 });
+  };
+  const startExam = engine.startExam.bind(engine);
+  engine.startExam = () => {
+    startExam();
+    fixTimer();
+  };
+
+  // A submitted test cannot be wiped and taken again on this device.
+  const reset = engine.reset.bind(engine);
+  engine.reset = () => {
+    if (engine.state.submitted) return;
+    reset();
+  };
+
+  let backend = null;
+  let lastSaved = '';
+  let timer = null;
+  let sealing = false;
+  const snapshot = () => ({ answers: engine.state.answers, choices: engine.state.choices, current: engine.state.current });
+
+  const save = () => {
+    timer = null;
+    if (!backend || engine.state.submitted) return;
+    const snap = snapshot();
+    const key = JSON.stringify([snap.answers, snap.choices]);
+    if (key === lastSaved) return;
+    backend
+      .event(s.attempt_id, s.token, 'answers', snap)
+      .then(() => {
+        lastSaved = key;
+        engine.set({ syncStatus: 'saved' });
+      })
+      .catch((e) => {
+        engine.set({ syncStatus: 'offline' });
+        if (/time is up/i.test(e.message) && !engine.state.submitted) engine.doSubmit();
+      });
+  };
+
+  const seal = (tries = 0) => {
+    backend
+      .submit(s.attempt_id, s.token, snapshot())
+      .then((r) => {
+        saveSession({ ...s, submitted: true, seal: r.seal });
+        engine.set({ seal: r.seal });
+        engine.say(`Your answers are saved and sealed. Your seal code is ${spell(r.seal)}. Your teacher will check it.`, MODE.SUBMITTED);
+      })
+      .catch(() => {
+        if (tries < 5) setTimeout(() => seal(tries + 1), 4000);
+        else engine.say('Your answers are saved on this device, but could not reach the school server. Please tell your teacher.', MODE.SUBMITTED);
+      });
+  };
+
+  engine.subscribe(() => {
+    const st = engine.state;
+    if (!backend) return;
+    if (st.submitted) {
+      if (!sealing) {
+        sealing = true;
+        if (timer) clearTimeout(timer);
+        seal();
+      }
+      return;
+    }
+    // Hard stop: time is up, give the last prompt a moment, then submit without asking.
+    if (st.started && st.timerEndsAt && Date.now() >= st.timerEndsAt + HARD_STOP_GRACE_MS) {
+      engine.doSubmit();
+      return;
+    }
+    const key = JSON.stringify([st.answers, st.choices]);
+    if (key !== lastSaved && !timer) timer = setTimeout(save, SAVE_DELAY_MS);
+  });
+
+  getStudentBackend().then(async (b) => {
+    try {
+      const r = await b.resume(s.attempt_id, s.token);
+      clock = { ...r, fetchedAt: Date.now() };
+      if (r.submitted) {
+        saveSession({ ...s, submitted: true });
+        if (!engine.state.submitted) engine.set({ submitted: true, submittedAt: new Date().toISOString() });
+        sealing = true; // already sealed on the server
+      }
+      const snap = r.snapshot;
+      const empty = !engine.state.answers.some((a) => a.length) && !engine.state.choices.some(Boolean);
+      if (snap && empty && Array.isArray(snap.answers)) {
+        engine.set({ answers: snap.answers, choices: snap.choices || engine.state.choices, current: snap.current || 0 });
+      }
+      lastSaved = JSON.stringify([engine.state.answers, engine.state.choices]);
+      fixTimer();
+    } catch (e) {
+      engine.set({ syncStatus: 'offline' });
+      if (/session not valid/i.test(e.message)) saveSession(null);
+    }
+    backend = b;
+  });
+
+  return { session: s };
+}

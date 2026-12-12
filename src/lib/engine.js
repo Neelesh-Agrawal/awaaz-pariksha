@@ -35,7 +35,10 @@ const NOT_IN_DICTATION = new Set([
   'READ_OPTIONS', 'READ_OPTION', 'NEXT_OPTION', 'PREV_OPTION', 'SELECT_OPTION', 'LOCK_CHOICE', 'UNLOCK_CHOICE', 'CLEAR_CHOICE', 'MY_CHOICE', 'UNMARK_REVIEW',
 ]);
 const MCQ_TYPES = new Set(['READ_OPTIONS', 'READ_OPTION', 'NEXT_OPTION', 'PREV_OPTION', 'SELECT_OPTION', 'LOCK_CHOICE', 'UNLOCK_CHOICE', 'CLEAR_CHOICE', 'MY_CHOICE']);
-const ONE_WORD_OK_IN_DICTATION = new Set(['STOP_ANSWER', 'PAUSE', 'HELP', 'UNDO']);
+const ONE_WORD_OK_IN_DICTATION = new Set(['STOP_ANSWER', 'PAUSE', 'HELP']);
+// Commands that remove words. While dictating they count only after the trigger ("Awaaz", a tap
+// or a key); said plainly, they are answer text, so a stray "undo" or "delete …" never erases.
+const DESTRUCTIVE_IN_DICTATION = new Set(['UNDO', 'REMOVE_WORDS', 'DELETE_SENTENCE', 'DELETE_WORD', 'DELETE_THIS', 'CLEAR_ANSWER']);
 const EDIT_TYPES = new Set([
   'REPLACE_SENTENCE', 'DELETE_SENTENCE', 'ADD_TO_ANSWER', 'UNDO', 'READ_SENTENCE', 'READ_PARAGRAPH', 'INSERT_AFTER', 'INSERT_BEFORE',
   'REPLACE_WORD', 'CLEAR_ANSWER', 'GOTO_SENTENCE', 'NEXT_SENTENCE', 'PREV_SENTENCE', 'NEXT_PARAGRAPH', 'PREV_PARAGRAPH', 'READ_WORDS',
@@ -800,7 +803,7 @@ export class ExamEngine {
     // Any other whole-utterance command (e.g. "Read my answer", "Go to question 4").
     const cmd = parseCommand(raw, s.lang, { strict: true });
     const words = normalize(raw).split(' ').length;
-    if (cmd && !NOT_IN_DICTATION.has(cmd.type) && (words >= 2 || ONE_WORD_OK_IN_DICTATION.has(cmd.type))) {
+    if (cmd && !NOT_IN_DICTATION.has(cmd.type) && !DESTRUCTIVE_IN_DICTATION.has(cmd.type) && (words >= 2 || ONE_WORD_OK_IN_DICTATION.has(cmd.type))) {
       if (cmd.type === 'UNDO') return this.undoInDictation();
       if (cmd.type === 'START_ANSWER') return this.say(this.m('alreadyRecording', s.current + 1), MODE.DICTATING);
       if (cmd.type === 'REPLACE_WITH' && !cmd.n) {
@@ -820,10 +823,14 @@ export class ExamEngine {
 
   isMisheardStop(raw) {
     const w = normalize(raw).split(' ');
-    if (!/^(?:stop|stopp|स्टॉप|बस|ஸ்டாப்|நிறுத்து)$/u.test(w[0]) || w.length > 3) return false;
+    // Chrome often hears "stop answer" as "top answer" or "top according": accept "top" only with
+    // such a tail, because "top" alone can be a real word in an answer.
+    const misheardTop = /^(?:top|टॉप)$/u.test(w[0]);
+    if ((!misheardTop && !/^(?:stop|stopp|स्टॉप|बस|ஸ்டாப்|நிறுத்து)$/u.test(w[0])) || w.length > 3) return false;
     const tail = w.slice(1).join(' ');
-    if (!tail) return true;
-    const KNOWN = ['answer', 'answers', 'answering', 'the answer', 'my answer', 'and research', 'and answer', 'an answer', 'and sir', 'recording', 'the recording', 'record', 'dictation', 'writing', 'it', 'now', 'please', 'here', 'हो गया', 'करो'];
+    if (!tail) return !misheardTop;
+    const KNOWN = ['answer', 'answers', 'answering', 'the answer', 'my answer', 'and research', 'and answer', 'an answer', 'and sir', 'recording', 'the recording', 'record', 'according', 'dictation', 'writing', 'it', 'now', 'please', 'here', 'हो गया', 'करो'];
+    if (misheardTop) return ['answer', 'answers', 'the answer', 'my answer', 'recording', 'according', 'the recording'].includes(tail) || ['answer', 'recording', 'according'].some((t) => similarity(tail, t) >= 0.75);
     if (KNOWN.includes(tail)) return true;
     return ['answer', 'recording', 'my answer'].some((t) => similarity(tail, t) >= 0.6);
   }
