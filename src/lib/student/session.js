@@ -139,7 +139,11 @@ function localBackend(storage = globalThis.localStorage) {
         a.head_hash = r.hash;
         writeA(all);
       }
-      return { head_hash: a.head_hash, seal: a.head_hash.slice(0, 8).toUpperCase() };
+      // One device has no server key, so the receipt is shown as not signed.
+      const t = await store.getTest(a.test_id);
+      const st = t ? (await store.listStudents(t.class_id)).find((x) => x.id === a.student_id) : null;
+      const receipt = { v: 1, attempt: a.id, test: t?.title || '', code: t?.code || '', student: st?.name || '', roll: st?.roll || '', submitted_at: a.submitted_at, events: a.events.length, head_hash: a.head_hash, seal: a.head_hash.slice(0, 8).toUpperCase() };
+      return { head_hash: a.head_hash, seal: a.head_hash.slice(0, 8).toUpperCase(), receipt };
     },
     /** A recording of one stretch of dictation, kept in this browser. */
     async audio(attemptId, token, clip) {

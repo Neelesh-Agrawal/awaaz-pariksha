@@ -320,6 +320,7 @@ function Home({ s }) {
             <span lang="hi-IN">आवाज़ परीक्षा</span>
             <span lang="ta-IN">ஆவாஸ் பரீக்ஷா</span>
           </span>
+          <a className="home-back" href={s.setup.attemptId ? '/student' : '/student/practice'}>← Student home</a>
         </header>
 
         <section className="slip" aria-labelledby="slip-title">

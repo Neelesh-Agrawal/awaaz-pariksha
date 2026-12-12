@@ -441,3 +441,6 @@ textarea { width: 100%; resize: vertical; line-height: 1.5; }
 .sync-chip.rec.live::before { animation: rec-blink 1.2s ease-in-out infinite; }
 @keyframes rec-blink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .sync-chip.rec.live::before { animation: none; } }
+.home-back { margin-left: auto; font-weight: 700; font-size: .92rem; color: var(--ink-2); text-decoration: none; padding: 6px 2px; }
+.home-back:hover { color: var(--brand); text-decoration: underline; }
+.slip-title, .brand-name { font-family: 'Domine', Georgia, serif; }

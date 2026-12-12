@@ -95,7 +95,7 @@ export default function Landing() {
 
         <section className="lp-wrap lp-final">
           <h2>See it for yourself</h2>
-          <p>Open the demo school, publish the test, then join it as a student in the same browser with code <strong>427 913</strong>.</p>
+          <p>Open the demo school, look at the test and its marking points, then join it as a student in the same browser with code <strong>427 913</strong>.</p>
           <div className="lp-cta">
             <button type="button" className="btn primary big" disabled={busy} onClick={() => openDemo('/teacher/tests')}>Open the demo school</button>
             <a className="btn big" href="/student/practice">Practice paper</a>
