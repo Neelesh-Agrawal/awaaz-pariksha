@@ -494,7 +494,7 @@ export function isFiller(input) {
   return !t || FILLERS.has(t) || /^(?:h?m+|u+h*m*|a+h+|e+r+m*)$/u.test(t);
 }
 
-const YES = new Set(['yes', 'yeah', 'yep', 'yup', 'ya', 'haan', 'ok', 'okay', 'sure', 'lock', 'final', 'confirm', 'confirmed', 'correct', 'right', 'fine', 'proceed', 'हां', 'हा', 'जी', 'ठीक', 'सही', 'कन्फर्म', 'ओके', 'पुष्टि', 'पक्का', 'बिल्कुल', 'लॉक', 'ஆம்', 'ஆமா', 'ஆமாம்', 'சரி', 'ஓகே', 'உறுதி', 'கண்டிப்பா', 'லாக்']);
+const YES = new Set(['yes', 'yeah', 'yep', 'yup', 'ya', 'haan', 'ok', 'okay', 'sure', 'lock', 'final', 'confirm', 'confirmed', 'correct', 'right', 'fine', 'proceed', 'हां', 'हाँ', 'हा', 'han', 'haa', 'haanji', 'जी', 'ठीक', 'सही', 'कन्फर्म', 'ओके', 'पुष्टि', 'पक्का', 'बिल्कुल', 'लॉक', 'ஆம்', 'ஆமா', 'ஆமாம்', 'சரி', 'ஓகே', 'உறுதி', 'கண்டிப்பா', 'லாக்']);
 const NO_WORDS = new Set(['no', 'nope', 'nah', 'cancel', 'wrong', 'again', 'not', 'dont', 'don', 'नहीं', 'ना', 'गलत', 'रद्द', 'दोबारा', 'இல்லை', 'வேண்டாம்', 'தவறு', 'மீண்டும்']);
 
 /** For confirmation questions: 'yes' | 'no' | null. A "no" word wins ("no, try again"). */

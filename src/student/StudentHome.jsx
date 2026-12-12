@@ -7,14 +7,15 @@
 // → "Roll 14, Riya Sharma. Is that you?" → the exam opens.
 import React, { useEffect, useRef, useState } from 'react';
 import { getStudentBackend, spokenCode, saveSession, loadSession } from '../lib/student/session.js';
-import { parseYesNo } from '../lib/commandParser.js';
+import { parseYesNo, parseLanguage } from '../lib/commandParser.js';
+import { HOME_PROMPTS, START_WORDS } from './homePrompts.js';
 import { studentChoice } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, sayDigits, canListen } from './voice.js';
 import { Masthead, TabBar, MicButton, PageHead, Empty, StatusBar, useOnline } from '../ui/Shell.jsx';
 import './student.css';
 
-const LANG = 'en-IN';
+const LANG_KEY = 'awaazPariksha.homeLang';
 const TAB_HASH = { test: '#/', practice: '#/s/practice', results: '#/s/results' };
 const tabFromHash = () => {
   const h = window.location.hash;
@@ -37,6 +38,8 @@ export default function StudentHome() {
   const [candidates, setCandidates] = useState([]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
+  const [lang, setLang] = useState(() => { try { return localStorage.getItem(LANG_KEY) === 'hi-IN' ? 'hi-IN' : 'en-IN'; } catch { return 'en-IN'; } });
+  const langRef = useRef(lang);
   const run = useRef(0);
   const greeted = useRef(false);
   const saved = loadSession();
@@ -72,18 +75,20 @@ export default function StudentHome() {
   }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── voice plumbing ──
+  const P = () => HOME_PROMPTS[langRef.current];
   const say = async (text, id) => {
     if (id !== run.current) throw new Error('cancelled');
     setSaid(text);
     setVoice('speaking');
-    await speak(text, LANG);
+    await speak(text, langRef.current);
     if (id !== run.current) throw new Error('cancelled');
     setVoice('busy');
   };
-  const hear = async (id) => {
+  // Names are heard in English letters (class lists are typed that way); everything else in the chosen language.
+  const hear = async (id, lang = langRef.current) => {
     setVoice('listening');
     setHeard('');
-    const t = await listen({ lang: LANG });
+    const t = await listen({ lang });
     if (id !== run.current) throw new Error('cancelled');
     setVoice('busy');
     setHeard(t);
@@ -108,19 +113,29 @@ export default function StudentHome() {
     if (tabFromHash() !== t) window.location.hash = TAB_HASH[t];
     setTab(t);
   };
+  const switchLang = (l) => {
+    langRef.current = l;
+    setLang(l);
+    try { localStorage.setItem(LANG_KEY, l); } catch { /* ignore */ }
+  };
 
   // ── spoken guide ──
   const menu = async (id) => {
     const first = !greeted.current;
     greeted.current = true;
     for (let tries = 0; tries < 3; tries++) {
-      await say(first && tries === 0
-        ? 'Welcome to Awaaz Pariksha. Say: take test, practice, or my results. Or press 1, 2 or 3.'
-        : 'Say: take test, practice, or my results.', id);
-      const c = studentChoice(await hear(id));
+      await say(first && tries === 0 ? P().welcome : P().menu, id);
+      const t = await hear(id);
+      const l = parseLanguage(t);
+      if (l === 'hi-IN' || l === 'en-IN') {
+        if (l !== langRef.current) switchLang(l);
+        await say(P().switched, id);
+        continue;
+      }
+      const c = studentChoice(t);
       if (c) return choose(c, id);
     }
-    return say('You can also press 1 for a test, 2 for practice, or 3 for your results.', id);
+    return say(P().menuKeys, id);
   };
 
   const choose = (c, id) => {
@@ -132,10 +147,10 @@ export default function StudentHome() {
   };
 
   const practiceVoice = async (id) => {
-    await say('Practice paper: 8 questions, 5 written and 3 multiple choice. Nothing is marked or sent. Say start to begin, or say take test.', id);
+    await say(P().practice, id);
     const t = await hear(id);
-    if (/\b(start|begin|yes|haan|shuru)\b/i.test(t) || parseYesNo(t) === 'yes') {
-      await say('Opening practice.', id);
+    if (START_WORDS.test(t) || parseYesNo(t) === 'yes') {
+      await say(P().openingPractice, id);
       window.location.hash = '#/practice';
       return;
     }
@@ -151,15 +166,14 @@ export default function StudentHome() {
     if (r?.status === 'published') {
       const got = r.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0);
       const max = r.questions.reduce((a, q) => a + (Number(q.max) || 0), 0);
-      line = `${r.title}. You scored ${fmtNum(got)} out of ${fmtNum(max)}. ` +
-        r.questions.map((q) => `Question ${q.question_no}: ${fmtNum(q.marks)} out of ${fmtNum(q.max)}.${q.feedback ? ` ${q.feedback}` : ''}`).join(' ');
+      line = `${P().scored(r, got, max)} ${r.questions.map((q) => P().qMark(q)).join(' ')}`;
     } else if (s?.submitted || r?.status === 'waiting') {
       const seal = r?.seal || s?.seal;
-      line = `You submitted ${r?.title || s.title}.${seal ? ` Your seal code is ${sayDigits8(seal)}.` : ''} Your teacher has not published the marks yet.`;
+      line = P().waiting(r?.title || s.title, seal ? sayDigits8(seal) : '');
     } else {
-      line = 'You have no results yet. Marks are read here after your teacher checks and publishes them.';
+      line = P().noResults;
     }
-    await say(`${line} Say take test or practice.`, id);
+    await say(`${line} ${P().sayNext}`, id);
     const c = studentChoice(await hear(id));
     if (c && c !== 'results') return choose(c, id);
     return menu(id);
@@ -168,47 +182,47 @@ export default function StudentHome() {
   const askCode = async (id, prefix = '') => {
     setStep('code');
     for (let tries = 0; tries < 4; tries++) {
-      await say(`${prefix}Say your 6-digit test code, one digit at a time.`, id);
+      await say(`${prefix}${P().sayCode}`, id);
       prefix = '';
       const code = spokenCode(await hear(id));
       if (!code) {
-        prefix = 'I did not get 6 digits. ';
+        prefix = P().noDigits;
         continue;
       }
       setCodeIn(code);
-      await say(`I heard ${sayDigits(code)}. Is that right? Say yes or no.`, id);
+      await say(P().heardCode(sayDigits(code)), id);
       if (parseYesNo(await hear(id)) !== 'yes') continue;
       const t = await lookUp(code);
       if (!t) {
-        prefix = 'No published test has that code. ';
+        prefix = P().noTest;
         continue;
       }
-      await say(`${t.title}${t.class ? ` for ${t.class}` : ''}. ${t.questions} questions. ${minutesText(t)}.`, id);
+      await say(P().testInfo(t), id);
       return askName(t, id);
     }
-    return say('Please ask your teacher for the test code. You can also type it in the box.', id);
+    return say(P().askCode, id);
   };
 
   const askName = async (t, id) => {
     setStep('name');
     let prefix = '';
     for (let tries = 0; tries < 4; tries++) {
-      await say(`${prefix}Please say your name.`, id);
+      await say(`${prefix}${P().sayName}`, id);
       prefix = '';
-      const spoken = await hear(id);
+      const spoken = await hear(id, 'en-IN');
       if (!spoken) {
-        prefix = 'I could not hear you. Check that the microphone is on and close to you. ';
+        prefix = P().cantHear;
         continue;
       }
       setNameIn(spoken);
       const list = await findMe(t, spoken);
       for (const m of list) {
-        await say(`Roll ${m.roll}, ${m.name}. Is that you? Say yes or no.`, id);
+        await say(P().isThatYou(m), id);
         if (parseYesNo(await hear(id)) === 'yes') return join(t, m, id);
       }
-      prefix = list.length ? 'Sorry. ' : 'I did not find that name in this class. You can also say your roll number. ';
+      prefix = list.length ? P().sorry : P().notFound;
     }
-    return say('Please ask your teacher for help.', id);
+    return say(P().askHelp, id);
   };
 
   // ── shared steps (voice and click both use these) ──
@@ -236,13 +250,13 @@ export default function StudentHome() {
     if (s.submitted) {
       saveSession({ code: t.code, title: t.title, studentName: m.name, roll: m.roll, submitted: true, seal: s.seal });
       setStep('code');
-      const line = `You have already submitted this test. Your seal code is ${sayDigits8(s.seal)}.`;
+      const line = P().already(sayDigits8(s.seal));
       if (id != null) return say(line, id);
       setSaid(line);
       return;
     }
     saveSession({ ...s, code: t.code, fetchedAt: Date.now(), studentName: m.name, roll: m.roll });
-    if (id != null) await say(`Welcome, ${m.name.split(' ')[0]}. Opening your test.`, id);
+    if (id != null) await say(`${P().consent} ${P().welcomeName(m.name.split(' ')[0])}`, id);
     window.location.hash = '#/exam';
   };
 
@@ -338,7 +352,15 @@ export default function StudentHome() {
         tabs={tabs}
         current={tab}
         label="Student"
-        aside={<MicButton state={voice} onClick={micClick} label="Speak with me" />}
+        aside={
+          <div className="s-aside">
+            <div className="s-lang" role="group" aria-label="Spoken language">
+              <button type="button" aria-pressed={lang === 'en-IN'} onClick={() => { quiet(); switchLang('en-IN'); }}>EN</button>
+              <button type="button" lang="hi" aria-pressed={lang === 'hi-IN'} onClick={() => { quiet(); switchLang('hi-IN'); }}>हिं</button>
+            </div>
+            <MicButton state={voice} onClick={micClick} label={lang === 'hi-IN' ? 'बोलकर चलाएँ' : 'Speak with me'} />
+          </div>
+        }
       />
 
       <main className="ui-main" onClick={(e) => { if (e.target === e.currentTarget && voice === 'off') micClick(); }}>
@@ -393,6 +415,9 @@ export default function StudentHome() {
                       <button className="btn primary big" disabled={busy}>Find me</button>
                     </div>
                   </form>
+                  {step === 'pick' && candidates.length > 0 && (
+                    <p className="s-consent">While you answer, your voice is recorded so your teacher can hear your own words. Recordings are deleted after 30 days.</p>
+                  )}
                   {step === 'pick' && candidates.length > 0 && (
                     <fieldset className="s-pick">
                       <legend>Is this you?</legend>

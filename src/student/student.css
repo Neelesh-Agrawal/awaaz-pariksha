@@ -72,3 +72,9 @@
 .s-qm-head strong { color: var(--ink); font-size: 1.1rem; }
 .s-qm-text { margin-top: 4px; }
 .s-qm-fb { margin-top: 6px; color: var(--ink-2); padding-left: 12px; border-left: 3px solid var(--line-strong); }
+
+.s-aside { display: flex; align-items: center; gap: 8px; }
+.s-lang { display: inline-flex; border: 1.5px solid var(--line-strong); border-radius: 999px; padding: 2px; }
+.s-lang button { border: 0; background: transparent; padding: 4px 10px; border-radius: 999px; font-weight: 700; font-size: .85rem; color: var(--ink-2); cursor: pointer; min-height: 30px; }
+.s-lang button[aria-pressed='true'] { background: var(--brand); color: #fff; }
+.s-consent { font-size: .92rem; color: var(--ink-2); padding: 8px 12px; border-left: 3px solid var(--recording); background: var(--recording-bg); border-radius: 6px; }
