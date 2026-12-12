@@ -444,3 +444,5 @@ textarea { width: 100%; resize: vertical; line-height: 1.5; }
 .home-back { margin-left: auto; font-weight: 700; font-size: .92rem; color: var(--ink-2); text-decoration: none; padding: 6px 2px; }
 .home-back:hover { color: var(--brand); text-decoration: underline; }
 .slip-title, .brand-name { font-family: 'Tiro Devanagari Hindi', Georgia, serif; font-weight: 400; }
+.legend-fold summary { cursor: pointer; font-weight: 700; color: var(--ink-2); font-size: .9rem; padding: 6px 0; }
+.more-leave .row { margin-top: 8px; }

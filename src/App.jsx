@@ -245,6 +245,7 @@ export default function App() {
                 <Clock size={18} /> {fmtTime(secsLeft)}
               </p>
             )}
+            {!s.setup.attemptId && (<>
             <label className="answer-lang">
               <span>{t.answerIn}</span>
               <select
@@ -273,6 +274,7 @@ export default function App() {
                 </button>
               ))}
             </div>
+            </>)}
           </div>
         </header>
 
@@ -634,14 +636,17 @@ function Palette({ s, t, eff }) {
           );
         })}
       </ul>
-      <ul className="legend" aria-label="Legend">
-        {['notVisited', 'notAnswered', 'answered', 'picked', 'review'].map((k) => (
-          <li key={k}>
-            <span className={`sw sw-${k}`} aria-hidden="true" />
-            {t.legend[k]}
-          </li>
-        ))}
-      </ul>
+      <details className="legend-fold">
+        <summary>Colour key</summary>
+        <ul className="legend" aria-label="Legend">
+          {['notVisited', 'notAnswered', 'answered', 'picked', 'review'].map((k) => (
+            <li key={k}>
+              <span className={`sw sw-${k}`} aria-hidden="true" />
+              {t.legend[k]}
+            </li>
+          ))}
+        </ul>
+      </details>
       {!s.submitted && <Btn label={t.submit} variant="submit" cmd={{ type: 'SUBMIT' }} disabled={busy} />}
     </nav>
   );
@@ -833,8 +838,17 @@ function More({ s, t }) {
     <details className="more">
       <summary>{t.more}</summary>
       <div className="more-grid">
+        <section aria-labelledby="leave-h" className="more-leave">
+          <h2 id="leave-h">Leave this screen</h2>
+          <p className="muted small">{s.setup.attemptId && !s.submitted ? 'Your answers are saved. Come back with “Continue the test” on the student home.' : 'Your practice stays on this device.'}</p>
+          <div className="row">
+            <a className="btn" href="/student">Student home</a>
+            <a className="btn quiet" href="/teacher">Teacher dashboard</a>
+          </div>
+        </section>
         <HelpPanel t={t} />
         <Settings s={s} t={t} />
+        {!s.setup.attemptId && (<>
         <section aria-labelledby="test-h">
           <h2 id="test-h">{t.testControls}</h2>
           <div className="row">
@@ -848,6 +862,7 @@ function More({ s, t }) {
           <h2 id="teacher-h">Teacher or parent: question paper</h2>
           <TeacherSetup engine={engine} s={s} />
         </section>
+        </>)}
         <section aria-labelledby="ready-h">
           <h2 id="ready-h">Exam readiness: offline speech</h2>
           <ExamReadiness engine={engine} s={s} />
