@@ -431,3 +431,9 @@ textarea { width: 100%; resize: vertical; line-height: 1.5; }
   .log-table tr { break-inside: avoid; }
   @page { margin: 18mm 16mm; }
 }
+
+/* joined test: where the answers are saved */
+.sync-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 10px; border-radius: 999px; font-size: .85rem; font-weight: 700; border: 1px solid var(--line-strong); color: var(--ink-2); background: var(--paper); white-space: nowrap; }
+.sync-chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.sync-chip.on { color: var(--green); border-color: color-mix(in srgb, var(--green) 35%, transparent); background: var(--green-bg); }
+.sync-chip.off { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 35%, transparent); background: var(--amber-bg); }

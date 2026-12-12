@@ -121,3 +121,41 @@ export function Stat({ value, label, tone }) {
     </div>
   );
 }
+
+/** True while the browser has a network connection. */
+export function useOnline() {
+  const [on, setOn] = React.useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+  React.useEffect(() => {
+    const up = () => setOn(true);
+    const down = () => setOn(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    return () => {
+      window.removeEventListener('online', up);
+      window.removeEventListener('offline', down);
+    };
+  }, []);
+  return on;
+}
+
+/** Whether the server's AI helper is on (null while checking). */
+export function useAiStatus(path = '/api/mark') {
+  const [on, setOn] = React.useState(null);
+  React.useEffect(() => {
+    fetch(path).then((r) => r.json()).then((d) => setOn(!!d.enabled)).catch(() => setOn(false));
+  }, [path]);
+  return on;
+}
+
+/** A quiet footer that says what is working and what the app falls back to. */
+export function StatusBar({ items }) {
+  return (
+    <footer className="ui-status" aria-label="System status">
+      <ul>
+        {items.filter(Boolean).map((it) => (
+          <li key={it.label} className={it.tone || ''} title={it.title || ''}>{it.label}</li>
+        ))}
+      </ul>
+    </footer>
+  );
+}

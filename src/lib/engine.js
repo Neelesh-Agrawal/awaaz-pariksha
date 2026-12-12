@@ -5,7 +5,7 @@ import { parseCommand, parseCommandAlternatives, parseDictationCommand, parseLan
 import {
   getSentences, paragraphs, applySpokenPunctuation, isOnlyPunctuation,
   replaceSentence, deleteSentence, insertSentence, replaceWord,
-  wordsOf, findWords, findPhrase, replaceWordsAt, insertAfterWords,
+  wordsOf, findWords, findPhrase, replaceWordsAt, insertAfterWords, shouldJoin,
 } from './sentences.js';
 import { initEarcons, playEarcon, buzz } from './earcons.js';
 import { bumpLevel, startLevel } from './micLevel.js';
@@ -640,7 +640,8 @@ export class ExamEngine {
     if (s.instructing) return this.instruction(text, alts);
 
     if (!s.lang) {
-      const lang = parseLanguage(text);
+      // Any of the recogniser's guesses may carry the language name.
+      const lang = parseLanguage(text) || alts.map(parseLanguage).find(Boolean);
       if (lang) return LANGS.includes(lang) ? this.selectLanguage(lang) : this.selectAnswerLanguage(lang);
       const cmd = parseCommand(text, 'en-IN');
       if (cmd?.type === 'HELP') return this.say(helpText('en-IN', 'language'), MODE.LISTENING_FOR_COMMAND);
@@ -859,9 +860,14 @@ export class ExamEngine {
     const q = s.current;
     const cur = s.answers[q];
     if (!cur.length) return this.say(this.m('nothingToUndo'), MODE.DICTATING);
-    const removed = cur[cur.length - 1];
+    let removed = cur[cur.length - 1];
     const history = s.history.map((h, i) => (i === q ? [...h, cur] : h));
-    const answers = s.answers.map((a, i) => (i === q ? a.slice(0, -1) : a));
+    // If the last words were joined onto a sentence, undo removes only those words.
+    const j = this.lastJoin;
+    const unjoin = j && j.q === q && j.after === removed;
+    if (unjoin) removed = removed.slice(j.before.replace(/\s+$/, '').length).trim();
+    this.lastJoin = null;
+    const answers = s.answers.map((a, i) => (i === q ? (unjoin ? [...a.slice(0, -1), j.before] : a.slice(0, -1)) : a));
     this.set({ answers, history });
     this.log('chunk_removed', { text: removed }, q);
     this.say(this.m('removedLast', removed.trim()), MODE.DICTATING);
@@ -889,6 +895,18 @@ export class ExamEngine {
       this.log('punctuation_added', { mark }, q);
       return;
     }
+    const last = cur[cur.length - 1];
+    if (cur.length && shouldJoin(last, text)) {
+      // A pause mid-sentence: the new words continue the last sentence.
+      const joined = `${String(last).replace(/\s+$/, '')} ${String(text).trim()}`;
+      this.lastJoin = { q, before: last, after: joined };
+      const answers = this.state.answers.map((a, i) => (i === q ? [...a.slice(0, -1), joined] : a));
+      this.lastAction = 'chunk';
+      this.set({ answers });
+      this.log('dictation_chunk', { text, joined: true, confidence: conf ? Number(conf.toFixed(2)) : null }, q);
+      return;
+    }
+    this.lastJoin = null;
     const answers = this.state.answers.map((a, i) => (i === q ? [...a, text] : a));
     this.lastAction = 'chunk';
     this.set({ answers });

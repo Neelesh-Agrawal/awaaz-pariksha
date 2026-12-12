@@ -11,7 +11,7 @@ import { parseYesNo } from '../lib/commandParser.js';
 import { studentChoice } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, sayDigits, canListen } from './voice.js';
-import { Masthead, TabBar, MicButton, PageHead, Empty } from '../ui/Shell.jsx';
+import { Masthead, TabBar, MicButton, PageHead, Empty, StatusBar, useOnline } from '../ui/Shell.jsx';
 import './student.css';
 
 const LANG = 'en-IN';
@@ -41,6 +41,8 @@ export default function StudentHome() {
   const greeted = useRef(false);
   const saved = loadSession();
   const demo = isDemo();
+  const online = useOnline();
+  const serverMode = !!import.meta.env.VITE_SUPABASE_URL && !demo;
 
   useEffect(() => {
     document.title = 'Awaaz Pariksha · Student';
@@ -508,6 +510,14 @@ export default function StudentHome() {
           </section>
         )}
       </main>
+      <StatusBar
+        items={[
+          canListen() ? { label: 'Voice ready', tone: 'good' } : { label: 'Speech not available in this browser: type and click instead', tone: 'warn' },
+          !online ? { label: 'Offline: answers are kept on this device and sent when the connection returns', tone: 'warn' }
+            : serverMode ? { label: 'Connected to the school server', tone: 'good' } : { label: demo ? 'Demo: saved in this browser' : 'Saved in this browser only', tone: '' },
+          { label: 'Keys: 1 test · 2 practice · 3 results · Esc stop' },
+        ]}
+      />
     </div>
   );
 }

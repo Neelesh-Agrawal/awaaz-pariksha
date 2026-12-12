@@ -147,3 +147,13 @@ a.ui-row:hover .ui-row-title { color: var(--brand); text-decoration: underline; 
   .ui-tab-hint { display: none; }
   .ui-tabs ul { gap: 0; }
 }
+
+/* system status footer */
+.ui-status { border-top: 1px solid var(--line); background: var(--paper); }
+.ui-status ul { list-style: none; max-width: var(--wrap); margin: 0 auto; padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .84rem; color: var(--ink-2); }
+.ui-status li { display: inline-flex; align-items: center; gap: 7px; }
+.ui-status li::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.ui-status li.good::before { background: var(--green); }
+.ui-status li.warn { color: var(--amber); font-weight: 700; }
+.ui-status li.warn::before { background: var(--amber); }
+.ui-page:has(.ui-dock) .ui-status { padding-bottom: 84px; }

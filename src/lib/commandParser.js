@@ -568,9 +568,9 @@ export function parseDictationCommand(input, lang = 'en-IN') {
 }
 
 const LANGUAGE_WORDS = {
-  'en-IN': ['english', 'angrezi', 'inglish', 'इंग्लिश', 'अंग्रेजी', 'அங்கிலம்', 'ஆங்கிலம்', 'இங்கிலீஷ்'],
-  'hi-IN': ['hindi', 'हिंदी', 'हिन्दी', 'இந்தி', 'ஹிந்தி', 'hinglish', 'हिंग्लिश'],
-  'ta-IN': ['tamil', 'thamizh', 'tamizh', 'தமிழ்', 'तमिल'],
+  'en-IN': ['english', 'angrezi', 'angreji', 'inglish', 'englis', 'ingles', 'इंग्लिश', 'अंग्रेज़ी', 'इंगलिश', 'इंग्लिश', 'अंग्रेजी', 'அங்கிலம்', 'ஆங்கிலம்', 'இங்கிலீஷ்'],
+  'hi-IN': ['hindi', 'hindee', 'hindhi', 'हिंदी', 'हिन्दी', 'இந்தி', 'ஹிந்தி', 'hinglish', 'हिंग्लिश'],
+  'ta-IN': ['tamil', 'thamizh', 'tamizh', 'tamel', 'thamil', 'தமிழ்', 'तमिल'],
   'te-IN': ['telugu', 'తెలుగు', 'तेलुगु', 'தெலுங்கு'],
   'kn-IN': ['kannada', 'ಕನ್ನಡ', 'कन्नड़', 'कन्नड', 'கன்னடம்'],
   'ml-IN': ['malayalam', 'മലയാളം', 'मलयालम', 'மலையாளம்'],
@@ -588,7 +588,14 @@ export function parseLanguage(input) {
   const hits = Object.entries(LANGUAGE_WORDS)
     .filter(([, list]) => list.some((w) => words.includes(normalize(w))))
     .map(([code]) => code);
-  return hits.length === 1 ? hits[0] : null;
+  if (hits.length === 1) return hits[0];
+  if (hits.length > 1) return null;
+  // Close spellings of a one- or two-word reply ("englsh", "in english please" is caught above).
+  if (words.length > 3) return null;
+  const close = Object.entries(LANGUAGE_WORDS)
+    .filter(([, list]) => list.some((w) => /^[a-z]+$/.test(w) && w.length >= 5 && words.some((x) => x.length >= 4 && similarity(x, w) >= 0.8)))
+    .map(([code]) => code);
+  return close.length === 1 ? close[0] : null;
 }
 
 // ---------- the one way to talk to the app: "Awaaz …" ----------

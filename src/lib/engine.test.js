@@ -78,6 +78,24 @@ describe('voice exam flow (v1: just speak; tap or "Awaaz" for instructions)', ()
     expect(e.state.answers[0]).toEqual(['plants make their own food']);
   });
 
+  it('"Awaaz, scratch that" removes the last piece; a pause mid-sentence does not split it', async () => {
+    const { e, hear } = await setup();
+    await hear('English');
+    await hear('Start exam');
+    await hear('plants make food using');
+    await hear('sunlight and water');
+    expect(e.state.answers[0]).toEqual(['plants make food using sunlight and water']);
+    await hear('and they give out oxygen');
+    expect(e.state.answers[0]).toEqual(['plants make food using sunlight and water and they give out oxygen']);
+    // Undo after a join removes only the joined words.
+    await hear('Awaaz, undo');
+    expect(e.state.answers[0]).toEqual(['plants make food using sunlight and water']);
+    await hear('Oxygen is released');
+    expect(e.state.answers[0]).toHaveLength(2);
+    await hear('Awaaz, scratch that');
+    expect(e.state.answers[0]).toEqual(['plants make food using sunlight and water']);
+  });
+
   it('"top answer" and "top according" (misheard "stop answer") stop; "top" alone is answer text', async () => {
     const { e, hear } = await setup();
     await hear('English');

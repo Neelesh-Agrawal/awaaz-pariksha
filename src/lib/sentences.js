@@ -138,6 +138,8 @@ export function findWords(sentence, spoken, minScore = 0.5) {
   const raw = String(sentence || '').split(/\s+/).filter(Boolean);
   const ws = raw.map(strip);
   if (!target.length || !ws.length) return null;
+  // Short words ("to", "in") must match exactly, or "to" would change "top".
+  if (target.join(' ').length <= 3) minScore = 1;
   let best = null;
   for (let len = Math.max(1, target.length - 1); len <= target.length + 1; len++) {
     for (let i = 0; i + len <= ws.length; i++) {
@@ -213,3 +215,15 @@ export function applySpokenPunctuation(text) {
 }
 
 export const isOnlyPunctuation = (t) => /^[\s,.?!।]+$/u.test(t) && /\S|\n/.test(t);
+
+// A pause in the middle of a sentence ("Plants make food using" … "sunlight and water")
+// reaches us as two pieces. Join them when the first cannot end a sentence or the second
+// clearly carries on. Words are never changed; only the two pieces become one sentence.
+const OPEN_END = /(?:^|\s)(the|a|an|and|or|but|of|to|in|into|on|at|is|are|was|were|be|because|with|for|by|from|that|which|who|its|their|his|her|my|your|this|these|those|than|as|so|very|also|using|called|known|such|about|between|through|during|without|under|after|before|like|has|have|had|can|will|would|should|must|does|do|और|का|की|के|को|में|से|पर|कि|क्योंकि|लेकिन|या)$/iu;
+const CARRY_ON = /^(and|or|but|because|so|which|that|who|whom|where|when|while|then|than|of|to|into|from|with|by|for|as|is|are|was|were|it|its|their|using|called|known|और|क्योंकि|कि|लेकिन|तो|या|जो|जिससे)(?=\s|$)/iu;
+export function shouldJoin(prev, next) {
+  const a = String(prev || '').trim();
+  const b = String(next || '').trim();
+  if (!a || !b || /[.?!।॥\n¶]$/u.test(a) || /\n$/.test(prev)) return false;
+  return OPEN_END.test(a) || CARRY_ON.test(b);
+}

@@ -218,6 +218,11 @@ export default function App() {
             <span className="brand-paper">{s.setup.title}</span>
           </div>
           <div className="topbar-right">
+            {s.setup.attemptId && (
+              <p className={`sync-chip ${s.syncStatus === 'offline' ? 'off' : s.syncStatus === 'saved' ? 'on' : ''}`} role="status">
+                {s.submitted && s.seal ? `Sealed ${s.seal.slice(0, 4)} ${s.seal.slice(4)}` : s.syncStatus === 'offline' ? 'Offline: saved on this device' : s.syncStatus === 'saved' ? 'Saved to school' : 'Connecting…'}
+              </p>
+            )}
             {secsLeft !== null && (
               <p className={`timer ${secsLeft <= 300 ? 'warn' : ''} ${secsLeft <= 60 ? 'urgent' : ''}`} role="timer" aria-label={`${t.timeLeft}: ${fmtTime(secsLeft)}`}>
                 <Clock size={18} /> {fmtTime(secsLeft)}

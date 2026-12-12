@@ -208,3 +208,13 @@ describe('instructions after a tap or "Awaaz"', () => {
     expect(parseInstruction('can you please go to question four', 'en-IN')).toEqual({ type: 'GOTO', n: 4 });
   });
 });
+
+describe('language reply, misheard', () => {
+  it('accepts close spellings and still refuses two languages', () => {
+    expect(parseLanguage('englsh')).toBe('en-IN');
+    expect(parseLanguage('Inglis')).toBe('en-IN');
+    expect(parseLanguage('hindee')).toBe('hi-IN');
+    expect(parseLanguage('english and hindi')).toBeNull();
+    expect(parseLanguage('banana')).toBeNull();
+  });
+});

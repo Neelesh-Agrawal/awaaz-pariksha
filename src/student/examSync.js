@@ -100,6 +100,14 @@ export function attachTestSession(engine, hash = window.location.hash) {
     if (key !== lastSaved && !timer) timer = setTimeout(save, SAVE_DELAY_MS);
   });
 
+  // Back online: send whatever was saved on this device while offline.
+  window.addEventListener('online', () => {
+    lastSaved = '';
+    if (!engine.state.submitted) save();
+    else if (!engine.state.seal && backend) seal();
+  });
+  window.addEventListener('offline', () => engine.set({ syncStatus: 'offline' }));
+
   getStudentBackend().then(async (b) => {
     try {
       const r = await b.resume(s.attempt_id, s.token);
@@ -115,6 +123,7 @@ export function attachTestSession(engine, hash = window.location.hash) {
         engine.set({ answers: snap.answers, choices: snap.choices || engine.state.choices, current: snap.current || 0 });
       }
       lastSaved = JSON.stringify([engine.state.answers, engine.state.choices]);
+      engine.set({ syncStatus: 'saved' });
       fixTimer();
     } catch (e) {
       engine.set({ syncStatus: 'offline' });

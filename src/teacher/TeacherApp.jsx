@@ -16,7 +16,7 @@ import { totalOf } from '../../shared/markAgent.js';
 import { teacherCommand, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen } from '../student/voice.js';
-import { Masthead, TabBar, MicButton, VoiceDock, PageHead, Empty, Stat } from '../ui/Shell.jsx';
+import { Masthead, TabBar, MicButton, VoiceDock, PageHead, Empty, Stat, StatusBar, useOnline, useAiStatus } from '../ui/Shell.jsx';
 import './teacher.css';
 
 const LANGS = [
@@ -85,6 +85,8 @@ export default function TeacherApp() {
   const say = useCallback((msg) => setNote({ msg, at: Date.now() }), []);
   const route = useRoute();
   const demo = isDemo();
+  const online = useOnline();
+  const aiOn = useAiStatus();
   // A message stays on the page it was meant for: it clears on the next page change, unless it
   // was just said (as when saving and then opening the new page).
   useEffect(() => {
@@ -240,6 +242,15 @@ export default function TeacherApp() {
         <p className="t-status" role="status" aria-live="polite">{status}</p>
         {page}
       </main>
+      <StatusBar
+        items={[
+          !online ? { label: 'Offline: changes cannot be saved until the connection returns', tone: 'warn' }
+            : store.mode === 'online' ? { label: 'School database connected', tone: 'good' } : { label: demo ? 'Demo school: saved in this browser' : 'Saved in this browser only', tone: '' },
+          aiOn === null ? { label: 'Checking the AI…' } : aiOn ? { label: 'AI drafting and mark suggestions on', tone: 'good' }
+            : { label: 'AI off: upload or type papers; multiple choice is still marked, written answers by hand', tone: 'warn' },
+          canListen() ? { label: 'Voice commands ready', tone: 'good' } : { label: 'Voice needs Google Chrome; everything also works by click', tone: 'warn' },
+        ]}
+      />
       <VoiceDock
         state={voice}
         said={dock.said}
