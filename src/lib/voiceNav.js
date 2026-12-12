@@ -46,11 +46,15 @@ function nameHit(title, said) {
  * | { type: 'signout' } | { type: 'student' } | null.
  */
 export function teacherCommand(text, ctx = {}) {
-  const t = clean(text);
+  // "8B" / "8-B" / "8th B" are what Chrome writes for "eight B": split them so "class 8 b" matches.
+  const t = clean(text)
+    .replace(/\b(\d+)(?:st|nd|rd|th)\b/g, '$1')
+    .replace(/\b(\d+)([a-z])\b/g, '$1 $2');
   if (!t) return null;
   const mark = markCommand(t);
   if (mark) return mark;
   if (/\b(help|what can i say|commands)\b/.test(t)) return { type: 'help' };
+  if (/^(stop|stop listening|voice off|that'?s all|band karo|bas)$/.test(t)) return { type: 'stopVoice' };
   if (/\b(sign|log) ?out\b/.test(t)) return { type: 'signout' };
   if (/\bstudent (app|side|view|screen)\b/.test(t)) return { type: 'student' };
   if (/\b(new|create|make|draft|add) (a )?(new )?(test|paper|question paper|exam)\b/.test(t)) return { type: 'go', path: '/new', label: 'New test' };

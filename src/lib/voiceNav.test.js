@@ -38,6 +38,10 @@ describe('teacherCommand', () => {
     expect(teacherCommand('open class 8 B', ctx)).toMatchObject({ type: 'go', path: '/class/c8b' });
     expect(teacherCommand('open class eight b', ctx)).toMatchObject({ path: '/class/c8b' });
     expect(teacherCommand('class 9', ctx)).toMatchObject({ path: '/class/c9a' });
+    expect(teacherCommand('Open class 8B.', ctx)).toMatchObject({ path: '/class/c8b' });
+    expect(teacherCommand('open class 8-B', ctx)).toMatchObject({ path: '/class/c8b' });
+    expect(teacherCommand('show 8th B', { ...ctx })).toBe(null);
+    expect(teacherCommand('stop listening', ctx)).toEqual({ type: 'stopVoice' });
     expect(teacherCommand('open the photosynthesis test', ctx)).toMatchObject({ path: '/test/t1' });
     expect(teacherCommand('fractions quiz', ctx)).toMatchObject({ path: '/test/t2' });
   });

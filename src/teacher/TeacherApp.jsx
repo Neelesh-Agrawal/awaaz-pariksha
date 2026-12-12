@@ -145,61 +145,152 @@ export default function TeacherApp() {
     if (store && me && store.cleanupAudio) store.cleanupAudio().catch(() => {});
   }, [store, me]);
 
-  // ── voice: listen once, act, say what happened ──
+  // ── voice: stays on, listens, acts, says what happened, listens again ──
+  // The rules understand the usual phrasings; when they do not, the AI picks one of the actions
+  // on screen (/api/command). "Stop" or the Voice button (Alt+V) turns it off.
   const voiceRun = useRef(0);
+  const dataRef = useRef(data);
+  const routeRef = useRef(route);
+  dataRef.current = data;
+  routeRef.current = route;
   const talk = async (text, id) => {
     if (id !== voiceRun.current) return;
     setDock((d) => ({ ...d, said: text }));
     setVoice('speaking');
     await speak(text, 'en-IN');
-    if (id === voiceRun.current) setVoice('off');
   };
-  const onMic = async () => {
-    if (voice !== 'off') {
-      voiceRun.current++;
-      stopVoice();
-      setVoice('off');
-      return;
+  const voiceOff = (msg = '') => {
+    voiceRun.current++;
+    stopVoice();
+    setVoice('off');
+    if (msg) setDock({ said: msg, heard: '' });
+  };
+  const aiActions = () => {
+    const d = dataRef.current;
+    const list = [
+      { id: 'go:/classes', label: 'Open the Classes tab' },
+      { id: 'go:/tests', label: 'Open the Tests tab' },
+      { id: 'go:/results', label: 'Open the Results tab' },
+      { id: 'go:/analytics', label: 'Open the Analytics tab' },
+      { id: 'go:/new', label: 'Create a new test' },
+      { id: 'go:/profile', label: 'Open my profile' },
+      { id: 'summary', label: 'Tell me how the class did' },
+      { id: 'help', label: 'Tell me what I can say' },
+      { id: 'publish', label: 'Publish the open test' },
+      { id: 'unpublish', label: 'Unpublish the open test' },
+      { id: 'suggestMarks', label: 'Let the AI suggest marks' },
+      { id: 'approveAll', label: 'Approve all suggested marks' },
+      { id: 'setMark', label: 'Give a number of marks to question q' },
+      { id: 'acceptMark', label: 'Accept the suggested mark for question q' },
+      { id: 'readAnswer', label: "Read the student's answer to question q" },
+      { id: 'playAnswer', label: "Play the student's voice for question q" },
+      { id: 'nextStudent', label: 'Next student' },
+      { id: 'prevStudent', label: 'Previous student' },
+      { id: 'publishResults', label: 'Publish results to students' },
+      { id: 'stopVoice', label: 'Stop listening' },
+      { id: 'signout', label: 'Sign out' },
+    ];
+    for (const c of d.classes) list.push({ id: `go:/class/${c.id}`, label: `Open class ${className(c)}` });
+    for (const t of d.tests) {
+      list.push({ id: `go:/test/${t.id}`, label: `Open the test "${t.title}"` });
+      list.push({ id: `go:/results/${t.id}`, label: `Results of "${t.title}"` });
     }
-    const id = ++voiceRun.current;
-    if (!canListen()) return setDock({ said: 'This browser cannot hear speech. Use Google Chrome, or click instead.', heard: '' });
-    setDock({ said: 'Listening… say “help” to hear what you can say.', heard: '' });
-    setVoice('listening');
-    const heard = await listen({ lang: 'en-IN', timeoutMs: 7000 });
-    if (id !== voiceRun.current) return;
-    setDock({ said: '', heard });
-    if (!heard) return talk('I did not hear anything. Press Voice and try again.', id);
-    const cmd = teacherCommand(heard, { classes: data.classes, tests: data.tests });
-    if (!cmd) return talk('Sorry, I did not catch that. Say help to hear what you can say.', id);
-    if (cmd.type === 'help') return talk(TEACHER_VOICE_HELP, id);
+    return list;
+  };
+  const askAi = async (heard) => {
+    try {
+      const actions = aiActions();
+      const r = await fetch('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: heard, actions }) });
+      const out = await r.json();
+      if (!out?.id || out.id === 'none') return null;
+      if (out.id.startsWith('go:')) {
+        const path = out.id.slice(3);
+        const named = { '/new': 'a new test', '/profile': 'your profile', '/classes': 'Classes', '/tests': 'Tests', '/results': 'Results', '/analytics': 'Analytics' }[path];
+        const label = named || actions.find((x) => x.id === out.id)?.label.replace(/^Open (the )?/, '') || '';
+        return { type: 'go', path: out.id.slice(3), label, ai: true };
+      }
+      return { type: out.id, q: out.q || undefined, marks: out.marks, ai: true };
+    } catch {
+      return null;
+    }
+  };
+  /** Carries out one command; resolves with what to say. */
+  const perform = (cmd) => {
+    const d = dataRef.current;
+    const r = routeRef.current;
+    if (cmd.type === 'help') return TEACHER_VOICE_HELP;
     if (cmd.type === 'go') {
       go(cmd.path);
-      return talk(`Opening ${cmd.label}.`, id);
+      return `Opening ${cmd.label}.`;
     }
     if (cmd.type === 'summary') {
-      const fresh = { ...data };
       go('/analytics');
-      return talk(summarise(fresh), id);
+      return summarise(d);
     }
     if (cmd.type === 'publish' || cmd.type === 'unpublish') {
-      if (!/^\/test\//.test(route)) return talk('Open a test first, then say publish.', id);
+      if (!/^\/test\//.test(r)) return 'Open a test first, then say publish.';
       window.dispatchEvent(new CustomEvent('awaaz:teacher', { detail: cmd.type }));
-      return talk(cmd.type === 'publish' ? 'Publishing. Check the questions shown, then confirm.' : 'Unpublishing.', id);
+      return cmd.type === 'publish' ? 'Publishing. Please confirm on screen.' : 'Unpublishing.';
     }
     if (['approveAll', 'setMark', 'acceptMark', 'readAnswer', 'playAnswer', 'nextStudent', 'prevStudent', 'publishResults', 'suggestMarks'].includes(cmd.type)) {
-      // The open page acts and answers back. If no page can, say where to go.
-      const detail = { ...cmd, handled: false, done: (msg) => talk(msg, id) };
-      window.dispatchEvent(new CustomEvent('awaaz:mark', { detail }));
-      if (!detail.handled) return talk(cmd.type === 'publishResults' || cmd.type === 'suggestMarks' ? 'Open a test in Results first.' : "Open a student's answers in Results first.", id);
-      return undefined;
+      return new Promise((resolve) => {
+        const detail = { ...cmd, handled: false, done: resolve };
+        window.dispatchEvent(new CustomEvent('awaaz:mark', { detail }));
+        if (!detail.handled) resolve(cmd.type === 'publishResults' || cmd.type === 'suggestMarks' ? 'Open a test in Results first.' : "Open a student's answers in Results first.");
+        setTimeout(() => resolve(''), 60000);
+      });
     }
     if (cmd.type === 'student') {
       navigate('/student');
-      return;
+      return '';
     }
-    if (cmd.type === 'signout') return signOut();
+    if (cmd.type === 'signout') {
+      signOut();
+      return '';
+    }
+    return '';
+  };
+  const onMic = async () => {
+    if (voice !== 'off') return voiceOff('Voice is off.');
+    if (!canListen()) return setDock({ said: 'This browser cannot hear speech. Use Google Chrome, or click instead.', heard: '' });
+    const id = ++voiceRun.current;
+    let quietTurns = 0;
+    setDock({ said: 'Listening. Say what you want, like “open class 8 B”. Say “stop” to end.', heard: '' });
+    while (id === voiceRun.current) {
+      setVoice('listening');
+      const heard = await listen({ lang: 'en-IN', timeoutMs: 10000 });
+      if (id !== voiceRun.current) return undefined;
+      if (!heard) {
+        quietTurns++;
+        if (quietTurns >= 3) return voiceOff('Voice turned off after a quiet minute. Press Voice (Alt+V) to talk again.');
+        continue;
+      }
+      quietTurns = 0;
+      setDock({ said: '', heard });
+      setVoice('busy');
+      let cmd = teacherCommand(heard, { classes: dataRef.current.classes, tests: dataRef.current.tests });
+      if (!cmd) cmd = await askAi(heard);
+      if (id !== voiceRun.current) return undefined;
+      if (!cmd) {
+        await talk('Sorry, I did not get that. Say help to hear what you can say.', id);
+        continue;
+      }
+      if (cmd.type === 'stopVoice') return voiceOff('Voice is off.');
+      const msg = await perform(cmd);
+      if (msg) await talk(msg, id);
+    }
     return undefined;
   };
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.altKey && (e.key === 'v' || e.key === 'V')) {
+        e.preventDefault();
+        onMic();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const signOut = async () => {
     if (demo) {

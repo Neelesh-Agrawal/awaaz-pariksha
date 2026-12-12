@@ -3,11 +3,12 @@ import react from '@vitejs/plugin-react';
 import { handleIntent } from './server/intent.js';
 import { handlePaper } from './server/paper.js';
 import { handleMark } from './server/mark.js';
+import { handleCommand } from './server/command.js';
 
 // In development, answer /api/* the same way the Vercel functions and the Docker server do.
 // Put GROQ_API_KEY in a .env file to try the AI features locally.
 function localApi(env) {
-  const routes = { '/api/intent': handleIntent, '/api/paper': handlePaper, '/api/mark': handleMark };
+  const routes = { '/api/intent': handleIntent, '/api/paper': handlePaper, '/api/mark': handleMark, '/api/command': handleCommand };
   return {
     name: 'awaaz-local-api',
     configureServer(server) {
