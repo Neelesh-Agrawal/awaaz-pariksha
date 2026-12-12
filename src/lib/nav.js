@@ -30,8 +30,22 @@ export const NAV_EVENT = 'awaaz:nav';
 export const currentPath = () => window.location.pathname.replace(/\/+$/, '') || '/';
 
 /** Go to a path: in the same area without a reload, otherwise with one. */
+export const AREA_EVENT = 'awaaz:area';
+// From the student home into a test or practice: stay on the same page, so the browser keeps
+// the permission to speak that the student's first key press or tap gave. (A reload would need
+// another key press before the app could talk again.)
+const SOFT = { home: ['exam', 'practice'] };
+
 export function navigate(path, { replace = false } = {}) {
-  if (areaOf(path) !== areaOf(currentPath())) {
+  const from = areaOf(currentPath());
+  const to = areaOf(path);
+  if (to !== from && SOFT[from]?.includes(to)) {
+    window.history[replace ? 'replaceState' : 'pushState']({}, '', path);
+    window.dispatchEvent(new CustomEvent(AREA_EVENT, { detail: to }));
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (to !== from) {
     if (replace) window.location.replace(path);
     else window.location.assign(path);
     return;

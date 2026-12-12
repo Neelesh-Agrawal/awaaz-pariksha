@@ -8,7 +8,11 @@ import { attachRecorder } from './recorder.js';
 
 const SAVE_DELAY_MS = 1500;
 const HARD_STOP_GRACE_MS = 15000;
-const spell = (seal) => `${seal.slice(0, 4).split('').join(' ')}, ${seal.slice(4).split('').join(' ')}`;
+const SENDING = { 'en-IN': 'Submitting your answers.', 'hi-IN': 'आपके जवाब जमा हो रहे हैं।', 'ta-IN': 'உங்கள் பதில்கள் சமர்ப்பிக்கப்படுகின்றன.' };
+const THANKS = { 'en-IN': 'Your answers are submitted. Thank you.', 'hi-IN': 'आपके जवाब जमा हो गए। धन्यवाद।', 'ta-IN': 'உங்கள் பதில்கள் சமர்ப்பிக்கப்பட்டன. நன்றி.' };
+const OFFLINE_END = { 'en-IN': 'Your answers are saved on this device. Please tell your teacher. Thank you.', 'hi-IN': 'आपके जवाब इस डिवाइस पर सेव हैं। कृपया अपने टीचर को बताइए। धन्यवाद।', 'ta-IN': 'உங்கள் பதில்கள் இந்த சாதனத்தில் சேமிக்கப்பட்டன. உங்கள் ஆசிரியரிடம் சொல்லுங்கள். நன்றி.' };
+/** The paper in the student's language, when the teacher's paper has a version in it. */
+const questionsIn = (s, lang) => (lang && s.translations?.[lang]?.length === s.questions?.length ? s.translations[lang] : s.questions);
 
 export function attachTestSession(engine, path = window.location.pathname) {
   const s = loadSession();
@@ -30,7 +34,14 @@ export function attachTestSession(engine, path = window.location.pathname) {
   if (!path.startsWith('/exam') || !s?.attempt_id || !s.token) return null;
 
   if (engine.state.setup.attemptId !== s.attempt_id) {
-    engine.applySetup({ title: s.title, questions: s.questions, durationMin: s.duration_min, extraTime: s.extra_time, lang: s.language });
+    // The language the student chose on the home screen carries into the test.
+    let homeLang = null;
+    try {
+      homeLang = localStorage.getItem('awaazPariksha.homeLang');
+    } catch {
+      /* ignore */
+    }
+    engine.applySetup({ title: s.title, questions: questionsIn(s, homeLang), durationMin: s.duration_min, extraTime: s.extra_time, lang: homeLang || s.language || 'en-IN' });
     // A different attempt (another student on this device, or a new test with the same paper):
     // start from a clean answer sheet. The server copy, if any, is restored below.
     engine.reset();
@@ -46,6 +57,26 @@ export function attachTestSession(engine, path = window.location.pathname) {
   engine.startExam = () => {
     startExam();
     fixTimer();
+  };
+
+  // Submitting a joined test: no "print the answer sheet" talk; the server seals it next.
+  engine.doSubmit = () => {
+    const submittedAt = new Date().toISOString();
+    engine.set({ submitted: true, submittedAt, confirm: null, edit: null, pending: null });
+    engine.log('exam_submitted', {}, null);
+    engine.say(SENDING[engine.state.lang] || SENDING['en-IN'], MODE.SUBMITTED);
+  };
+  const micOffAfterSpeech = () => {
+    const off = () => {
+      if (engine.state.mode === MODE.SPEAKING) return setTimeout(off, 300);
+      try {
+        engine.io.stopListening();
+      } catch {
+        /* ignore */
+      }
+      engine.set({ micOff: true });
+    };
+    setTimeout(off, 600);
   };
 
   // A submitted test cannot be wiped and taken again on this device.
@@ -91,11 +122,16 @@ export function attachTestSession(engine, path = window.location.pathname) {
       .then((r) => {
         saveSession({ ...s, submitted: true, seal: r.seal, receipt: r.receipt || null });
         engine.set({ seal: r.seal });
-        engine.say(`Your answers are saved and sealed. Your seal code is ${spell(r.seal)}. Your teacher will check it.`, MODE.SUBMITTED);
+        // The end: a short thank-you, then the microphone goes off. The seal stays on screen.
+        engine.say(THANKS[engine.state.lang] || THANKS['en-IN'], MODE.SUBMITTED);
+        micOffAfterSpeech();
       })
       .catch(() => {
         if (tries < 5) setTimeout(() => seal(tries + 1), 4000);
-        else engine.say('Your answers are saved on this device, but could not reach the school server. Please tell your teacher.', MODE.SUBMITTED);
+        else {
+          engine.say(OFFLINE_END[engine.state.lang] || OFFLINE_END['en-IN'], MODE.SUBMITTED);
+          micOffAfterSpeech();
+        }
       });
   };
 

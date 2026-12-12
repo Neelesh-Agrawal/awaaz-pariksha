@@ -1,37 +1,37 @@
-// Student home: three tabs, Take test · Practice · My results. Every step works three ways:
-//   by voice: "Speak with me" (or any key) starts a spoken guide that asks and listens;
-//   by keys: 1, 2, 3 pick a tab; the code and name boxes take typing;
-//   by click: tabs, buttons and the "Is this you?" list.
-// Voice and clicks share one state, so the screen always shows where the spoken guide is.
-// Take test: 6-digit code (read back, yes/no) → name or roll number (also the microphone check)
-// → "Roll 14, Riya Sharma. Is that you?" → the exam opens.
-import React, { useEffect, useRef, useState } from 'react';
-import { getStudentBackend, spokenCode, saveSession, loadSession, savePracticePaper } from '../lib/student/session.js';
+// Student home: Take test · Practice · My results. Built for a blind student first.
+//
+// Start: one key press or tap ANYWHERE (browsers allow no sound before it). From then on it is
+// all voice: say the code (in parts is fine), say your name, "Riya Sharma, roll 14? Say yes", and
+// the test starts reading Question 1 by itself, on the same page (no second "start").
+// Sighted helpers can do everything by click and typing too; nothing needs both.
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { getStudentBackend, spokenCode, spokenDigits, saveSession, loadSession, savePracticePaper } from '../lib/student/session.js';
 import { parseYesNo, parseLanguage } from '../lib/commandParser.js';
-import { HOME_PROMPTS, START_WORDS } from './homePrompts.js';
 import { studentChoice } from '../lib/voiceNav.js';
+import { HOME_PROMPTS, START_WORDS, CONTINUE_WORDS, RESET_WORDS } from './homePrompts.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
-import { speak, listen, stopVoice, sayDigits, canListen } from './voice.js';
+import { speak, listen, stopVoice, canListen } from './voice.js';
 import { navigate, currentPath, onNavigate } from '../lib/nav.js';
-import { Masthead, TabBar, MicButton, PageHead, Empty, StatusBar, useOnline } from '../ui/Shell.jsx';
+import { Masthead, TabBar, MicButton, Empty, StatusBar, useOnline } from '../ui/Shell.jsx';
 import Receipt from '../ui/Receipt.jsx';
 import './student.css';
 
 const LANG_KEY = 'awaazPariksha.homeLang';
-const TAB_HASH = { test: '/student', practice: '/student/practice', results: '/student/results' };
-const tabFromHash = () => {
+const TAB_PATH = { test: '/student', practice: '/student/practice', results: '/student/results' };
+const tabFromPath = () => {
   const h = currentPath();
   if (h.startsWith('/student/practice')) return 'practice';
   if (h.startsWith('/student/results')) return 'results';
   return 'test';
 };
-const spaced = (code) => (code ? `${code.slice(0, 3)} ${code.slice(3)}` : '');
-const minutesText = (t) => (t.total_minutes ? `${t.total_minutes} minutes${t.extra_time !== false ? ', including extra time' : ''}` : 'No time limit');
+const fmtNum = (n) => (n == null ? '0' : Number.isInteger(Number(n)) ? String(Number(n)) : Number(n).toFixed(1));
+const BUILT_IN = { title: 'Science practice paper' };
 
 export default function StudentHome() {
-  const [tab, setTab] = useState(tabFromHash);
-  const [step, setStep] = useState('code'); // code → name → pick → joining
-  const [voice, setVoice] = useState('off'); // off | speaking | listening | busy
+  const [tab, setTab] = useState(tabFromPath);
+  const [started, setStarted] = useState(false); // the one tap or key press that allows sound
+  const [step, setStep] = useState('code'); // code → name → pick → joining | waiting
+  const [voice, setVoice] = useState('off');
   const [said, setSaid] = useState('');
   const [heard, setHeard] = useState('');
   const [codeIn, setCodeIn] = useState('');
@@ -39,31 +39,37 @@ export default function StudentHome() {
   const [test, setTest] = useState(null);
   const [candidates, setCandidates] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const [result, setResult] = useState(null);
-  const [practiceIn, setPracticeIn] = useState('');
-  const [chosen, setChosen] = useState(null);
-  const [lang, setLang] = useState(() => { try { return localStorage.getItem(LANG_KEY) === 'hi-IN' ? 'hi-IN' : 'en-IN'; } catch { return 'en-IN'; } });
+  const [papers, setPapers] = useState([]);
+  const [lang, setLang] = useState(() => {
+    try {
+      return localStorage.getItem(LANG_KEY) === 'hi-IN' ? 'hi-IN' : 'en-IN';
+    } catch {
+      return 'en-IN';
+    }
+  });
   const langRef = useRef(lang);
   const run = useRef(0);
   const waitRun = useRef(0);
-  const verifyReceipt = React.useCallback(async (r) => (await getStudentBackend()).verifyReceipt?.(r), []);
-  const greeted = useRef(false);
   const saved = loadSession();
   const demo = isDemo();
   const online = useOnline();
   const serverMode = !!import.meta.env.VITE_SUPABASE_URL && !demo;
+  const P = () => HOME_PROMPTS[langRef.current];
+  const verifyReceipt = useCallback(async (r) => (await getStudentBackend()).verifyReceipt?.(r), []);
+  const unfinished = saved && !saved.submitted && saved.attempt_id ? saved : null;
 
   useEffect(() => {
     document.title = 'Awaaz Pariksha · Student';
-    const on = () => setTab(tabFromHash());
-    const off = onNavigate(on);
+    const off = onNavigate(() => setTab(tabFromPath()));
     return () => {
       off();
       stopVoice();
     };
   }, []);
 
-  // My results: ask the school server (or this device) for this student's marks.
+  // ── data for Practice and My results ──
   const loadResult = async () => {
     const s = loadSession();
     if (!s?.attempt_id || !s?.token) return null;
@@ -76,12 +82,24 @@ export default function StudentHome() {
       return null;
     }
   };
+  const loadPapers = async () => {
+    const s = loadSession();
+    if (!s?.code) return [];
+    try {
+      const backend = await getStudentBackend();
+      const list = backend.practiceList ? await backend.practiceList(s.code) : [];
+      setPapers(list || []);
+      return list || [];
+    } catch {
+      return [];
+    }
+  };
   useEffect(() => {
     if (tab === 'results') loadResult();
+    if (tab === 'practice') loadPapers();
   }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── voice plumbing ──
-  const P = () => HOME_PROMPTS[langRef.current];
   const say = async (text, id) => {
     if (id !== run.current) throw new Error('cancelled');
     setSaid(text);
@@ -90,11 +108,11 @@ export default function StudentHome() {
     if (id !== run.current) throw new Error('cancelled');
     setVoice('busy');
   };
-  // Names are heard in English letters (class lists are typed that way); everything else in the chosen language.
-  const hear = async (id, lang = langRef.current) => {
+  // Names are heard in English letters (class lists are typed that way); the rest in the chosen language.
+  const hear = async (id, lang2 = langRef.current) => {
     setVoice('listening');
     setHeard('');
-    const t = await listen({ lang });
+    const t = await listen({ lang: lang2 });
     if (id !== run.current) throw new Error('cancelled');
     setVoice('busy');
     setHeard(t);
@@ -116,69 +134,149 @@ export default function StudentHome() {
     setVoice('off');
   };
   const showTab = (t) => {
-    if (tabFromHash() !== t) navigate(TAB_HASH[t]);
+    if (tabFromPath() !== t) navigate(TAB_PATH[t]);
     setTab(t);
   };
   const switchLang = (l) => {
     langRef.current = l;
     setLang(l);
-    try { localStorage.setItem(LANG_KEY, l); } catch { /* ignore */ }
+    try {
+      localStorage.setItem(LANG_KEY, l);
+    } catch {
+      /* ignore */
+    }
+  };
+  /** Words that work at any point: change language, go to practice or results. */
+  const anywhere = async (t, id) => {
+    const l = parseLanguage(t);
+    if ((l === 'hi-IN' || l === 'en-IN') && t.split(/\s+/).length <= 3) {
+      if (l !== langRef.current) switchLang(l);
+      await say(P().switched, id);
+      return 'again';
+    }
+    const c = studentChoice(t);
+    if (c === 'practice' && !spokenDigits(t)) return () => practiceVoice(id);
+    if (c === 'results' && !spokenDigits(t)) return () => resultsVoice(id);
+    return null;
   };
 
-  // ── spoken guide ──
-  const menu = async (id) => {
-    const first = !greeted.current;
-    greeted.current = true;
-    for (let tries = 0; tries < 3; tries++) {
-      await say(first && tries === 0 ? P().welcome : P().menu, id);
+  // ── the spoken guide ──
+  const askCode = async (id, opening) => {
+    showTab('test');
+    setStep('code');
+    let digits = '';
+    let silent = 0;
+    let prompt = opening || P().sayCode;
+    for (let turn = 0; turn < 12; turn++) {
+      if (prompt) await say(prompt, id);
+      prompt = '';
       const t = await hear(id);
-      const l = parseLanguage(t);
-      if (l === 'hi-IN' || l === 'en-IN') {
-        if (l !== langRef.current) switchLang(l);
-        await say(P().switched, id);
+      if (!t) {
+        silent++;
+        if (silent >= 3) return say(P().askHelp, id);
+        prompt = silent === 1 ? P().codeHelp : P().cantHear;
         continue;
       }
-      const c = studentChoice(t);
-      if (c) return choose(c, id);
+      silent = 0;
+      if (unfinished && CONTINUE_WORDS.test(t)) return continueTest();
+      const other = await anywhere(t, id);
+      if (other === 'again') {
+        prompt = digits ? P().goOn(digits) : P().sayCode;
+        continue;
+      }
+      if (other) return other();
+      if (RESET_WORDS.test(t) && !spokenDigits(t)) {
+        digits = '';
+        setCodeIn('');
+        prompt = P().sayCode;
+        continue;
+      }
+      const got = spokenDigits(t);
+      if (!got) {
+        prompt = P().codeHelp;
+        continue;
+      }
+      digits = (digits + got).slice(0, 6);
+      setCodeIn(digits);
+      if (digits.length < 6) {
+        prompt = P().goOn(digits);
+        continue;
+      }
+      const found = await lookUp(digits);
+      if (!found) {
+        prompt = P().notFound(digits);
+        digits = '';
+        continue;
+      }
+      return askName(found, id, P().found(found));
     }
-    return say(P().menuKeys, id);
+    return say(P().askHelp, id);
   };
 
-  const choose = (c, id) => {
-    showTab(c);
-    if (c === 'practice') return practiceVoice(id);
-    if (c === 'results') return resultsVoice(id);
-    if (step === 'name' && test) return askName(test, id);
-    return askCode(id);
+  const askName = async (t, id, opening) => {
+    setStep('name');
+    let prompt = opening || P().sayName;
+    let silent = 0;
+    for (let turn = 0; turn < 8; turn++) {
+      if (prompt) await say(prompt, id);
+      prompt = '';
+      const spoken = await hear(id, 'en-IN');
+      if (!spoken) {
+        silent++;
+        if (silent >= 3) return say(P().askHelp, id);
+        prompt = P().cantHear;
+        continue;
+      }
+      silent = 0;
+      const other = await anywhere(spoken, id);
+      if (other === 'again') {
+        prompt = P().sayName;
+        continue;
+      }
+      if (other) return other();
+      let tryName = spoken;
+      for (let pass = 0; pass < 2; pass++) {
+        setNameIn(tryName);
+        const list = await findMe(t, tryName);
+        if (!list.length) {
+          prompt = P().nameNotFound(t.class);
+          break;
+        }
+        // One identity check: "Riya Sharma, roll 14? Say yes, or say your name again."
+        await say(P().isThatYou(list[0]), id);
+        const reply = await hear(id);
+        if (parseYesNo(reply) === 'yes' || START_WORDS.test(reply)) return join(t, list[0], id);
+        if (!reply || parseYesNo(reply) === 'no') {
+          prompt = P().sayName;
+          break;
+        }
+        tryName = reply; // they said a name again: try that one
+        prompt = P().sayName;
+      }
+    }
+    return say(P().askHelp, id);
   };
 
   const practiceVoice = async (id) => {
-    await say(P().practice, id);
-    const t = await hear(id);
-    const code = spokenCode(t);
-    if (code) {
-      const p = await findPractice(code);
-      if (p) {
-        await say(`${P().openingPractice} ${p.title}.`, id);
-        savePracticePaper(p);
-        navigate('/practice');
-        return;
-      }
-      await say(P().noPractice, id);
-      return practiceVoice(id);
+    showTab('practice');
+    const list = await loadPapers();
+    await say(P().practiceIntro(list), id);
+    for (let turn = 0; turn < 3; turn++) {
+      const t = await hear(id);
+      const n = Number(spokenDigits(t).slice(0, 1));
+      if (list.length && n >= 1 && n <= list.length) return startPractice(list[n - 1], id);
+      if (list.length && n === list.length + 1) return startPractice(null, id);
+      if (!list.length && (START_WORDS.test(t) || parseYesNo(t) === 'yes')) return startPractice(null, id);
+      const c = studentChoice(t);
+      if (c === 'test') return askCode(id);
+      if (c === 'results') return resultsVoice(id);
+      if (t) await say(P().practiceIntro(list), id);
     }
-    if (START_WORDS.test(t) || parseYesNo(t) === 'yes') {
-      await say(P().openingPractice, id);
-      savePracticePaper(null);
-      navigate('/practice');
-      return;
-    }
-    const c = studentChoice(t);
-    if (c && c !== 'practice') return choose(c, id);
-    return menu(id);
+    return undefined;
   };
 
   const resultsVoice = async (id) => {
+    showTab('results');
     const s = loadSession();
     const r = await loadResult();
     let line;
@@ -187,68 +285,16 @@ export default function StudentHome() {
       const max = r.questions.reduce((a, q) => a + (Number(q.max) || 0), 0);
       line = `${P().scored(r, got, max)} ${r.questions.map((q) => P().qMark(q)).join(' ')}`;
     } else if (s?.submitted || r?.status === 'waiting') {
-      const seal = r?.seal || s?.seal;
-      line = P().waiting(r?.title || s.title, seal ? sayDigits8(seal) : '');
+      line = P().waiting(r?.title || s.title);
     } else {
       line = P().noResults;
     }
     await say(`${line} ${P().sayNext}`, id);
-    const c = studentChoice(await hear(id));
-    if (c && c !== 'results') return choose(c, id);
-    return menu(id);
-  };
-
-  const askCode = async (id, prefix = '') => {
-    setStep('code');
-    for (let tries = 0; tries < 4; tries++) {
-      await say(`${prefix}${P().sayCode}`, id);
-      prefix = '';
-      const code = spokenCode(await hear(id));
-      if (!code) {
-        prefix = P().noDigits;
-        continue;
-      }
-      setCodeIn(code);
-      await say(P().heardCode(sayDigits(code)), id);
-      if (parseYesNo(await hear(id)) !== 'yes') continue;
-      const t = await lookUp(code);
-      if (!t) {
-        prefix = P().noTest;
-        continue;
-      }
-      await say(P().testInfo(t), id);
-      return askName(t, id);
-    }
-    return say(P().askCode, id);
-  };
-
-  const askName = async (t, id) => {
-    setStep('name');
-    let prefix = '';
-    for (let tries = 0; tries < 4; tries++) {
-      await say(`${prefix}${P().sayName}`, id);
-      prefix = '';
-      const spoken = await hear(id, 'en-IN');
-      if (!spoken) {
-        prefix = P().cantHear;
-        continue;
-      }
-      setNameIn(spoken);
-      const list = await findMe(t, spoken);
-      for (const m of list) {
-        await say(P().isThatYou(m), id);
-        if (parseYesNo(await hear(id)) === 'yes') {
-          setChosen(m);
-          setStep('consent');
-          await say(P().consentAsk, id);
-          if (parseYesNo(await hear(id)) === 'yes') return join(t, m, id);
-          setStep('pick');
-          return say(P().noConsent, id);
-        }
-      }
-      prefix = list.length ? P().sorry : P().notFound;
-    }
-    return say(P().askHelp, id);
+    const t = await hear(id);
+    const c = studentChoice(t);
+    if (c === 'practice') return practiceVoice(id);
+    if (c === 'test' || spokenDigits(t)) return askCode(id);
+    return undefined;
   };
 
   // ── shared steps (voice and click both use these) ──
@@ -269,66 +315,52 @@ export default function StudentHome() {
     if (list.length) setStep('pick');
     return list;
   };
+  const goToExam = (path = '/exam') => {
+    try {
+      sessionStorage.setItem('awaazPariksha.autostart', '1');
+    } catch {
+      /* ignore */
+    }
+    navigate(path);
+  };
+  const continueTest = () => {
+    quiet();
+    goToExam();
+  };
   const join = async (t, m, id) => {
     setStep('joining');
     const backend = await getStudentBackend();
     let s = await backend.start(t.code, m.student_id);
     if (s.needs_approval) {
-      // Already started on another device: the teacher must allow the move.
       setStep('waiting');
-      const line = P().needApproval;
-      if (id != null) await say(line, id);
-      else setSaid(line);
+      if (id != null) await say(P().needApproval, id);
+      else setSaid(P().needApproval);
       s = await waitForTeacher(backend, s, id);
       if (!s) return undefined;
     }
     if (s.submitted) {
       saveSession({ code: t.code, title: t.title, studentName: m.name, roll: m.roll, submitted: true, seal: s.seal });
       setStep('code');
-      const line = P().already(sayDigits8(s.seal));
-      if (id != null) return say(line, id);
-      setSaid(line);
-      return;
+      if (id != null) return say(P().already, id);
+      setSaid(P().already);
+      return undefined;
     }
     saveSession({ ...s, code: t.code, fetchedAt: Date.now(), studentName: m.name, roll: m.roll });
-    if (id != null) await say(P().welcomeName(m.name.split(' ')[0]), id);
-    navigate('/exam');
+    if (id != null) await say(P().starting(m.name.split(' ')[0]), id);
+    goToExam();
+    return undefined;
   };
-
-  // ── practice: the built-in paper, or one the teacher opened for practice ──
-  const startPractice = (paper) => {
-    quiet();
-    savePracticePaper(paper);
-    navigate('/practice');
-  };
-  const findPractice = async (code) => {
-    const backend = await getStudentBackend();
-    const p = backend.practice ? await backend.practice(code) : null;
-    return p?.questions?.length ? { ...p, code } : null;
-  };
-  const onPracticeCode = (e) => {
-    e.preventDefault();
-    act(async () => {
-      const code = spokenCode(practiceIn);
-      if (!code) return setSaid('Type the 6 digits of the practice code.');
-      const p = await findPractice(code);
-      if (!p) return setSaid('No practice paper has that code. Ask your teacher to open it for practice.');
-      startPractice(p);
-    });
-  };
-
   const waitForTeacher = async (backend, req, id) => {
     const mine = ++waitRun.current;
-    for (let i = 0; i < 150; i++) { // about 10 minutes
+    for (let i = 0; i < 150; i++) {
       await new Promise((r) => setTimeout(r, 4000));
       if (mine !== waitRun.current) return null;
       const r = await backend.rejoinStatus(req.request_id, req.request_token).catch(() => ({ pending: true }));
       if (r.pending) continue;
       if (r.refused) {
         setStep('code');
-        const line = P().refused;
-        if (id != null && id === run.current) await say(line, id).catch(() => {});
-        else setSaid(line);
+        if (id != null && id === run.current) await say(P().refused, id).catch(() => {});
+        else setSaid(P().refused);
         return null;
       }
       return r;
@@ -337,15 +369,22 @@ export default function StudentHome() {
     setSaid(P().askHelp);
     return null;
   };
+  const startPractice = async (paper, id) => {
+    savePracticePaper(paper && paper.questions ? paper : null);
+    if (id != null) await say(P().practiceGo(paper?.title || BUILT_IN.title), id).catch(() => {});
+    else quiet();
+    goToExam('/practice');
+  };
 
   // ── clicks and typing ──
   const act = async (fn) => {
     quiet();
     setBusy(true);
+    setError('');
     try {
       await fn();
     } catch (e) {
-      setSaid(e.message);
+      setError(e.message);
     } finally {
       setBusy(false);
     }
@@ -354,74 +393,91 @@ export default function StudentHome() {
     e.preventDefault();
     act(async () => {
       const code = spokenCode(codeIn);
-      if (!code) return setSaid('Type the 6 digits of the test code.');
+      if (!code) return setError('Type the 6 digits of the test code.');
       const t = await lookUp(code);
-      setSaid(t ? `${t.title}. ${t.questions} questions. ${minutesText(t)}. Now type or say your name.` : 'No published test has that code. Check it with your teacher.');
+      if (!t) return setError('No test has that code. Check it with your teacher.');
+      return undefined;
     });
   };
   const onName = (e) => {
     e.preventDefault();
     act(async () => {
-      if (!nameIn.trim()) return setSaid('Type your name or roll number.');
+      if (!nameIn.trim()) return setError('Type your name or roll number.');
       const list = await findMe(test, nameIn);
-      setSaid(list.length ? 'Is this you? Choose your name.' : 'That name is not in this class. Try your roll number.');
+      if (!list.length) setError('That name is not in this class. Try your roll number.');
+      return undefined;
     });
   };
   const restart = () => {
     quiet();
+    waitRun.current++;
     setStep('code');
     setTest(null);
     setCandidates([]);
     setNameIn('');
     setSaid('');
     setHeard('');
+    setError('');
   };
-  const tryDemo = () =>
-    act(async () => {
-      const code = await enterDemo();
-      window.location.reload();
-      return code;
-    });
 
+  // ── starting: one key press or tap anywhere ──
+  const startVoice = () => {
+    setStarted(true);
+    begin((id) => {
+      const t = tabFromPath();
+      if (t === 'practice') return practiceVoice(id);
+      if (t === 'results') return resultsVoice(id);
+      return askCode(id, unfinished ? P().resume(unfinished.title) : P().welcome);
+    });
+  };
   const micClick = () => {
     if (voice !== 'off') return quiet();
-    begin((id) => (greeted.current ? choose(tab, id) : menu(id)));
+    setStarted(true);
+    begin((id) => (tab === 'practice' ? practiceVoice(id) : tab === 'results' ? resultsVoice(id) : step !== 'code' && test ? askName(test, id) : askCode(id)));
+    return undefined;
   };
-
-  // Keys: any key starts the spoken guide; 1, 2, 3 pick a tab; Escape stops speaking.
   useEffect(() => {
     const onKey = (e) => {
-      const tag = e.target?.tagName;
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') return quiet();
-      const c = { 1: 'test', 2: 'practice', 3: 'results' }[e.key];
-      if (c) {
-        e.preventDefault();
-        greeted.current = true;
-        return begin((id) => choose(c, id));
-      }
-      if (['Tab', 'Shift', 'Enter', ' '].includes(e.key) && tag === 'BUTTON') return; // let buttons work
-      if (['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key) || tag === 'A') return;
-      if (voice === 'off') {
-        e.preventDefault();
-        begin((id) => menu(id));
-      }
+      if (started) return undefined;
+      const tag = e.target?.tagName;
+      if (['Tab', 'Shift'].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return undefined;
+      if (tag === 'BUTTON' && e.target.dataset.skipVoice) return undefined;
+      e.preventDefault();
+      startVoice();
+      return undefined;
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
   const tabs = [
-    { id: 'test', label: 'Take test', href: TAB_HASH.test, hint: 1, onClick: quiet },
-    { id: 'practice', label: 'Practice', href: TAB_HASH.practice, hint: 2, onClick: quiet },
-    { id: 'results', label: 'My results', href: TAB_HASH.results, hint: 3, onClick: quiet },
+    { id: 'test', label: 'Take test', href: TAB_PATH.test, onClick: quiet },
+    { id: 'practice', label: 'Practice', href: TAB_PATH.practice, onClick: quiet },
+    { id: 'results', label: 'My results', href: TAB_PATH.results, onClick: quiet },
   ];
+
+  if (!started) {
+    return (
+      <div className="s-gate" role="button" tabIndex={0} aria-label="Press any key or tap anywhere to start Awaaz Pariksha" onClick={startVoice}>
+        <div className="s-gate-in">
+          <p className="s-gate-brand">Awaaz Pariksha <span lang="hi">आवाज़ परीक्षा</span></p>
+          <p className="s-gate-big">Press any key or tap anywhere to start</p>
+          <p className="s-gate-hi" lang="hi">शुरू करने के लिए कोई भी बटन दबाइए या स्क्रीन छुइए</p>
+          <p className="s-gate-small">The app talks and listens. Headphones help.</p>
+        </div>
+        <button type="button" className="s-gate-skip" data-skip-voice="1" onClick={(e) => { e.stopPropagation(); setStarted(true); }}>
+          I can see the screen: continue without voice
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="ui-page s-page">
       {demo && (
         <div className="ui-ribbon"><div className="ui-ribbon-in">
-          <span>Demo mode: sample class and test, saved in this browser only.</span>
+          <span>Demo: sample class in this browser. Code 427 913 · try “Riya Sharma” or “roll 14”.</span>
           <button type="button" onClick={() => { leaveDemo(); window.location.reload(); }}>Leave the demo</button>
         </div></div>
       )}
@@ -433,230 +489,155 @@ export default function StudentHome() {
         aside={
           <div className="s-aside">
             <div className="s-lang" role="group" aria-label="Spoken language">
-              <button type="button" aria-pressed={lang === 'en-IN'} onClick={() => { quiet(); switchLang('en-IN'); }}>EN</button>
-              <button type="button" lang="hi" aria-pressed={lang === 'hi-IN'} onClick={() => { quiet(); switchLang('hi-IN'); }}>हिं</button>
+              <button type="button" aria-pressed={lang === 'en-IN'} onClick={() => { quiet(); switchLang('en-IN'); }}>English</button>
+              <button type="button" lang="hi" aria-pressed={lang === 'hi-IN'} onClick={() => { quiet(); switchLang('hi-IN'); }}>हिंदी</button>
             </div>
-            <MicButton state={voice} onClick={micClick} label={lang === 'hi-IN' ? 'बोलकर चलाएँ' : 'Speak with me'} />
+            <MicButton state={voice} onClick={micClick} label="Voice" />
           </div>
         }
       />
 
-      <main className="ui-main" onClick={(e) => { if (e.target === e.currentTarget && voice === 'off') micClick(); }}>
-        {!canListen() && (
-          <p className="s-problem" role="alert">This browser cannot hear speech. Use Google Chrome for voice, or type and click instead.</p>
+      <main className="ui-main s-main" id="main">
+        {(said || heard) && (
+          <div className={`s-voice is-${voice}`}>
+            <p className="s-said" role="status" aria-live="polite">{said}</p>
+            {heard && <p className="s-heard">Heard: “{heard}”</p>}
+          </div>
         )}
 
-        <div className={`s-voice is-${voice}`} aria-hidden={!said && !heard}>
-          <p className="s-said" role="status" aria-live="polite">{said || (voice === 'off' ? 'Press any key, or choose Speak with me, and the app will talk you through it.' : '')}</p>
-          {heard && <p className="s-heard">Heard: “{heard}”</p>}
-        </div>
-
         {tab === 'test' && (
-          <div className="ui-grid-2">
-            <section className="ui-sheet ruled s-join" aria-labelledby="join-h">
-              <PageHead eyebrow="Take test" title={step === 'code' ? 'Join your test' : test?.title || 'Join your test'} />
-              <ol className="s-steps" aria-label="Steps">
-                <li className={step === 'code' ? 'is-now' : 'is-done'}><span>1</span>Test code</li>
-                <li className={step === 'name' || step === 'pick' ? 'is-now' : ['joining', 'consent', 'waiting'].includes(step) ? 'is-done' : ''}><span>2</span>Your name</li>
-                <li className={step === 'joining' || step === 'consent' || step === 'waiting' ? 'is-now' : ''}><span>3</span>Start</li>
-              </ol>
-              <h2 id="join-h" className="sr-only">Join your test</h2>
+          <section className="s-card" aria-labelledby="join-h">
+            {unfinished && step === 'code' && (
+              <div className="s-resume">
+                <span>Unfinished: <strong>{unfinished.title}</strong> ({unfinished.studentName})</span>
+                <button type="button" className="btn primary" onClick={continueTest}>Continue the test</button>
+              </div>
+            )}
 
-              {step === 'code' && (
-                <form className="s-form" onSubmit={onCode}>
-                  <label htmlFor="s-code" className="s-label">Your 6-digit test code</label>
+            {step === 'code' && (
+              <form className="s-form" onSubmit={onCode} noValidate>
+                <h1 id="join-h" className="s-title">Your test code</h1>
+                <div className="s-inline">
+                  <input id="s-code" aria-label="6-digit test code" aria-invalid={!!error} aria-describedby={error ? 's-err' : undefined}
+                    className="s-code-input" inputMode="numeric" autoComplete="off" maxLength={7} placeholder="000 000"
+                    value={codeIn} onChange={(e) => { setError(''); setCodeIn(e.target.value.replace(/[^\d ]/g, '')); }} />
+                  <button className="btn primary big" disabled={busy}>Find my test</button>
+                </div>
+                {error && <p className="s-error" id="s-err" role="alert">{error}</p>}
+                {!demo && <p className="s-help">Just looking? <button type="button" className="ui-linkbtn" onClick={() => act(async () => { await enterDemo(); window.location.reload(); })}>Try the demo test</button></p>}
+              </form>
+            )}
+
+            {(step === 'name' || step === 'pick') && test && (
+              <div className="s-form">
+                <p className="s-kicker">{test.title}{test.class ? ` · ${test.class}` : ''} · {test.questions} questions{test.total_minutes ? ` · ${test.total_minutes} min` : ''}</p>
+                <form onSubmit={onName} className="s-form" noValidate>
+                  <h1 id="join-h" className="s-title">Your name</h1>
                   <div className="s-inline">
-                    <input id="s-code" className="s-code-input" inputMode="numeric" autoComplete="off" maxLength={7} placeholder="000 000"
-                      value={codeIn} onChange={(e) => setCodeIn(e.target.value.replace(/[^\d ]/g, ''))} />
-                    <button className="btn primary big" disabled={busy}>Find my test</button>
+                    <input id="s-name" aria-label="Your name or roll number" aria-invalid={!!error} aria-describedby={error ? 's-err' : undefined}
+                      autoComplete="off" value={nameIn} onChange={(e) => { setError(''); setNameIn(e.target.value); }} placeholder="Name or roll number" />
+                    <button className="btn primary big" disabled={busy}>Find me</button>
                   </div>
-                  <p className="s-help">Your teacher gives this code. You can also say it: choose Speak with me.</p>
-                  {!demo && (
-                    <p className="s-help">Just looking around? <button type="button" className="s-linkbtn" onClick={tryDemo}>Try the demo test</button> with a sample class.</p>
-                  )}
-                  {demo && <p className="s-help">Demo test code: <strong className="ui-code">427 913</strong>. Try the name Riya Sharma or roll 14.</p>}
+                  {error && <p className="s-error" id="s-err" role="alert">{error}</p>}
                 </form>
-              )}
-
-              {(step === 'name' || step === 'pick') && test && (
-                <div className="s-form">
-                  <dl className="s-facts">
-                    <div><dt>Class</dt><dd>{test.class || '—'}</dd></div>
-                    <div><dt>Questions</dt><dd>{test.questions}</dd></div>
-                    <div><dt>Time</dt><dd>{test.total_minutes ? `${test.total_minutes} min` : 'No limit'}{test.total_minutes && test.extra_time !== false ? <span className="s-fact-note">with extra time</span> : null}</dd></div>
-                    <div><dt>Code</dt><dd className="ui-code">{spaced(test.code)}</dd></div>
-                  </dl>
-                  <form onSubmit={onName} className="s-form">
-                    <label htmlFor="s-name" className="s-label">Your name or roll number</label>
-                    <div className="s-inline">
-                      <input id="s-name" autoComplete="off" value={nameIn} onChange={(e) => setNameIn(e.target.value)} placeholder="Riya Sharma" />
-                      <button className="btn primary big" disabled={busy}>Find me</button>
-                    </div>
-                  </form>
-                  {step === 'pick' && candidates.length > 0 && (
-                    <fieldset className="s-pick">
-                      <legend>Is this you?</legend>
-                      {candidates.map((m) => (
-                        <button key={m.student_id} type="button" className="s-cand" disabled={busy} onClick={() => { quiet(); setChosen(m); setStep('consent'); setSaid(''); }}>
-                          <span className="s-roll">Roll {m.roll}</span>
-                          <span className="s-cand-name">{m.name}</span>
-                          <span className="s-cand-go">This is me →</span>
-                        </button>
-                      ))}
-                    </fieldset>
-                  )}
-                  <button type="button" className="s-linkbtn" onClick={restart}>Use a different code</button>
-                </div>
-              )}
-
-              {step === 'consent' && chosen && test && (
-                <div className="s-consent-step">
-                  <p className="s-label">Before you start, {chosen.name.split(' ')[0]}</p>
-                  <ul className="s-consent-list">
-                    <li><strong>Your voice is recorded</strong> while you answer, so your teacher can hear your own words. Recordings are deleted after 30 days.</li>
-                    <li><strong>Google Chrome</strong> turns your speech into text. Your words are kept exactly as you say them.</li>
-                    <li><strong>Your answers are kept</strong> {serverMode ? "on your school's server in India" : 'in this browser (demo)'}, with a sealed record of every save.</li>
-                    <li><strong>A computer suggests marks</strong>, and quotes your words. Your teacher decides every mark.</li>
-                  </ul>
-                  <div className="s-inline">
-                    <button type="button" className="btn primary big" disabled={busy} onClick={() => act(() => join(test, chosen))}>I understand, start the test</button>
-                    <button type="button" className="btn big" onClick={() => setStep('pick')}>Go back</button>
+                {step === 'pick' && candidates.length > 0 && (
+                  <div className="s-pick" role="group" aria-label="Is this you?">
+                    {candidates.map((m) => (
+                      <button key={m.student_id} type="button" className="s-cand" disabled={busy} onClick={() => act(() => join(test, m))}>
+                        <span className="s-cand-name">{m.name}</span>
+                        <span className="s-roll">Roll {m.roll}</span>
+                        <span className="s-cand-go">Start test →</span>
+                      </button>
+                    ))}
                   </div>
-                </div>
-              )}
-              {step === 'joining' && <p className="s-label">Opening your test…</p>}
-              {step === 'waiting' && (
-                <div className="s-waiting" role="status">
-                  <p className="s-label">Waiting for your teacher</p>
-                  <p className="s-help">You already started this test on another device. Your teacher needs to allow it before you continue here. This page will open the test by itself.</p>
-                  <button type="button" className="ui-linkbtn" onClick={() => { waitRun.current++; restart(); }}>Cancel</button>
-                </div>
-              )}
-            </section>
+                )}
+                <button type="button" className="ui-linkbtn" onClick={restart}>Use a different code</button>
+              </div>
+            )}
 
-            <aside className="s-side">
-              {saved && !saved.submitted && saved.attempt_id && (
-                <section className="ui-sheet s-resume" aria-labelledby="resume-h">
-                  <p className="ui-section-title">Unfinished test</p>
-                  <h2 id="resume-h">{saved.title}</h2>
-                  <p className="muted">{saved.studentName}{saved.roll ? ` · Roll ${saved.roll}` : ''}. Your answers are saved.</p>
-                  <a className="btn primary" href="/exam">Continue the test</a>
-                </section>
-              )}
-              <section className="ui-sheet" aria-labelledby="how-h">
-                <p className="ui-section-title" id="how-h">How it works</p>
-                <ol className="s-how">
-                  <li><strong>Hear each question.</strong> The app reads it aloud.</li>
-                  <li><strong>Answer by speaking.</strong> Your words are written exactly as you say them.</li>
-                  <li><strong>Check and fix.</strong> “Awaaz, read my answer”, or “change water to oxygen”.</li>
-                  <li><strong>Submit.</strong> You get a seal code that proves what you sent.</li>
-                </ol>
-                <p className="s-help">Use headphones, in Google Chrome.</p>
-              </section>
-            </aside>
-          </div>
+            {step === 'joining' && <p className="s-title" role="status">Starting your test…</p>}
+            {step === 'waiting' && (
+              <div className="s-waiting" role="status">
+                <p className="s-title">Waiting for your teacher</p>
+                <p className="s-help">This test was started on another device. Your teacher needs to allow it here. The test opens by itself.</p>
+                <button type="button" className="ui-linkbtn" onClick={restart}>Cancel</button>
+              </div>
+            )}
+          </section>
         )}
 
         {tab === 'practice' && (
-          <div className="ui-grid-2">
-            <section className="ui-sheet ruled" aria-labelledby="prac-h">
-              <PageHead eyebrow="Practice" title="Practice paper" sub="Try the voice exam with no marks and no time pressure. Nothing is sent to anyone." />
-              <dl className="s-facts">
-                <div><dt>Questions</dt><dd>8</dd></div>
-                <div><dt>Written</dt><dd>5</dd></div>
-                <div><dt>Multiple choice</dt><dd>3</dd></div>
-                <div><dt>Subject</dt><dd>Science</dd></div>
-              </dl>
-              <h2 id="prac-h" className="sr-only">Practice paper</h2>
-              <div className="s-inline">
-                <button type="button" className="btn primary big" onClick={() => startPractice(null)}>Start practice</button>
-                <span className="s-help">Or say “start” after Speak with me.</span>
-              </div>
-              <form className="s-form s-teacher-practice" onSubmit={onPracticeCode}>
-                <label htmlFor="s-pcode" className="s-label">Practice a paper from your teacher</label>
-                <div className="s-inline">
-                  <input id="s-pcode" className="s-code-input" inputMode="numeric" autoComplete="off" maxLength={7} placeholder="000 000"
-                    value={practiceIn} onChange={(e) => setPracticeIn(e.target.value.replace(/[^\d ]/g, ''))} />
-                  <button className="btn big" disabled={busy}>Open paper</button>
-                </div>
-                <p className="s-help">Use the code your teacher gave for practice. Nothing is marked or sent.</p>
-              </form>
-            </section>
-            <aside className="ui-sheet">
-              <p className="ui-section-title">Things you can say</p>
-              <ul className="s-say">
-                <li><q>Awaaz, read my answer</q></li>
-                <li><q>Change carbon dioxide to CO2</q></li>
-                <li><q>Awaaz, undo</q></li>
-                <li><q>Next question</q> · <q>Go to question 4</q></li>
-                <li><q>Read the options</q> · <q>Lock it</q></li>
-                <li><q>Time left</q> · <q>Where am I</q></li>
-                <li><q>Submit</q></li>
-              </ul>
-            </aside>
-          </div>
+          <section className="s-card" aria-labelledby="prac-h">
+            <h1 id="prac-h" className="s-title">Practice</h1>
+            <p className="s-help">No marks, no time limit, nothing sent to anyone.</p>
+            <ul className="s-papers">
+              {papers.map((p, i) => (
+                <li key={p.code}>
+                  <button type="button" className="s-paper" onClick={() => startPractice(p)}>
+                    <span className="s-paper-n">{i + 1}</span>
+                    <span className="s-paper-main"><strong>{p.title}</strong><span>From your teacher · {p.questions.length} questions</span></span>
+                    <span className="s-cand-go">Start →</span>
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" className="s-paper" onClick={() => startPractice(null)}>
+                  <span className="s-paper-n">{papers.length + 1}</span>
+                  <span className="s-paper-main"><strong>{BUILT_IN.title}</strong><span>Built in · 8 questions · learn the voice commands</span></span>
+                  <span className="s-cand-go">Start →</span>
+                </button>
+              </li>
+            </ul>
+          </section>
         )}
 
         {tab === 'results' && (
-          <section className="ui-sheet ruled" aria-labelledby="res-h">
-            <PageHead eyebrow="My results" title="My results" sub="Marks appear here, and are read aloud, after your teacher checks them." />
-            <h2 id="res-h" className="sr-only">My results</h2>
+          <section className="s-card" aria-labelledby="res-h">
+            <h1 id="res-h" className="s-title">My results</h1>
             {result?.status === 'published' ? (
               <div className="s-result">
-                <div className="s-score">
-                  <span className="s-score-num">{fmtNum(result.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0))}</span>
-                  <span className="s-score-of">out of {fmtNum(result.questions.reduce((a, q) => a + (Number(q.max) || 0), 0))}</span>
-                  <span className="s-score-title">{result.title}</span>
-                  {result.seal && <span className="s-help">Seal {result.seal.slice(0, 4)} {result.seal.slice(4)}</span>}
-                </div>
+                <p className="s-score"><span className="s-score-num">{fmtNum(result.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0))}</span> out of {fmtNum(result.questions.reduce((a, q) => a + (Number(q.max) || 0), 0))} · {result.title}</p>
                 <ol className="s-qmarks">
                   {result.questions.map((q) => (
                     <li key={q.question_no}>
                       <div className="s-qm-head"><span>Question {q.question_no}</span><strong>{fmtNum(q.marks)} / {fmtNum(q.max)}</strong></div>
-                      <p className="s-qm-text">{q.text}</p>
                       {q.feedback && <p className="s-qm-fb">{q.feedback}</p>}
                     </li>
                   ))}
                 </ol>
                 <button type="button" className="btn primary" onClick={() => begin((id) => resultsVoice(id))}>Read my results aloud</button>
-                {saved?.receipt && <Receipt receipt={saved.receipt} verify={verifyReceipt} />}
               </div>
             ) : saved?.submitted || result?.status === 'waiting' ? (
-              <ul className="ui-rows">
-                <li>
-                  <div className="ui-row">
-                    <div className="ui-row-main">
-                      <span className="ui-row-title">{result?.title || saved.title}</span>
-                      <span className="ui-row-sub">{saved?.studentName}{saved?.roll ? ` · Roll ${saved.roll}` : ''}</span>
-                    </div>
-                    <div className="ui-row-end">
-                      {(result?.seal || saved?.seal) && <span>Seal <strong className="ui-code">{(result?.seal || saved.seal).slice(0, 4)} {(result?.seal || saved.seal).slice(4)}</strong></span>}
-                      <span className="ui-pill warn">Waiting for marks</span>
-                    </div>
-                  </div>
-                </li>
-              </ul>
-            ) : null}
-            {result?.status !== 'published' && (saved?.submitted || result?.status === 'waiting') && saved?.receipt && (
-              <div className="s-receipt-wait"><Receipt receipt={saved.receipt} verify={verifyReceipt} /></div>
+              <p className="s-help">You submitted <strong>{result?.title || saved.title}</strong>. Your marks appear here after your teacher checks them.</p>
+            ) : (
+              <Empty title="Nothing yet">After a test, your marks appear here and are read aloud.</Empty>
             )}
-            {result?.status === 'published' || saved?.submitted || result?.status === 'waiting' ? null : (
-              <Empty title="No results yet">When you submit a test, it appears here with its seal code. Marks follow once your teacher checks them.</Empty>
+            {saved?.receipt && (
+              <details className="s-more">
+                <summary>Submission receipt (for teachers and parents)</summary>
+                <Receipt receipt={saved.receipt} verify={verifyReceipt} />
+              </details>
             )}
           </section>
         )}
+
+        <details className="s-more s-helpers">
+          <summary>Help for teachers and helpers</summary>
+          <ul>
+            <li>To start voice: press any key or tap anywhere on the start screen. Browsers allow no sound before that.</li>
+            <li>The student says the code (in parts is fine), then their name, then “yes”. The test starts by itself.</li>
+            <li>Words that work any time: “practice”, “my results”, “Hindi”, “English”. Escape stops speaking.</li>
+            <li>During the test: “Awaaz, read my answer”, “change water to oxygen”, “Awaaz, undo”, “next question”, “submit”.</li>
+          </ul>
+        </details>
       </main>
       <StatusBar
         items={[
-          canListen() ? { label: 'Voice ready', tone: 'good' } : { label: 'Speech not available in this browser: type and click instead', tone: 'warn' },
-          !online ? { label: 'Offline: answers are kept on this device and sent when the connection returns', tone: 'warn' }
-            : serverMode ? { label: 'Connected to the school server', tone: 'good' } : { label: demo ? 'Demo: saved in this browser' : 'Saved in this browser only', tone: '' },
-          { label: 'Keys: 1 test · 2 practice · 3 results · Esc stop' },
+          canListen() ? { label: 'Voice ready', tone: 'good' } : { label: 'Speech needs Google Chrome: type and click instead', tone: 'warn' },
+          !online ? { label: 'Offline: answers stay on this device and are sent later', tone: 'warn' }
+            : serverMode ? { label: 'Connected to the school', tone: 'good' } : { label: demo ? 'Demo: saved in this browser' : 'Saved in this browser only' },
         ]}
       />
     </div>
   );
 }
-
-const fmtNum = (n) => (n == null ? '0' : Number.isInteger(Number(n)) ? String(Number(n)) : Number(n).toFixed(1));
-const sayDigits8 = (seal) => `${seal.slice(0, 4).split('').join(' ')}, ${seal.slice(4).split('').join(' ')}`;

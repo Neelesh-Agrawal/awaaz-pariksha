@@ -12,12 +12,12 @@ const clean = (s) =>
 
 // ── student home: Take test · Practice · My results ──
 export function studentChoice(text) {
-  const t = clean(text);
+  const t = clean(text).replace(/\u093C/g, ''); // रिज़ल्ट → रिजल्ट: Chrome writes both
   if (!t) return null;
   // \b does not work around Devanagari letters, so Hindi words are matched on their own.
-  if (/\b(results?|marks?|score|natija)\b/.test(t) || /नतीजा|रिजल्ट|अंक/.test(t) || /^3$|\bthree\b|\bthird\b|तीन/.test(t)) return 'results';
+  if (/\b(results?|marks?|score|natija)\b/.test(t) || /नतीजा|नतीजे|रिजल्ट|परिणाम|अंक/.test(t) || /^3$|\bthree\b|\bthird\b|तीन/.test(t)) return 'results';
   if (/\b(practi[cs]e|abhyas)\b/.test(t) || /अभ्यास|प्रैक्टिस/.test(t) || /^2$|\btwo\b|\bsecond\b|दो/.test(t)) return 'practice';
-  if (/\b(test|exam|pariksha|take|join)\b/.test(t) || /परीक्षा|टेस्ट/.test(t) || /^1$|\bone\b|\bfirst\b|एक/.test(t)) return 'test';
+  if (/\b(test|tests|exam|pariksha|take|join)\b/.test(t) || /परीक्षा|टेस्ट|टैस्ट|इम्तिहान/.test(t) || /^1$|\bone\b|\bfirst\b|एक/.test(t)) return 'test';
   return null;
 }
 

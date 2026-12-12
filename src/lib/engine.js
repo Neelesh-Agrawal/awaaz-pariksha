@@ -383,7 +383,7 @@ export class ExamEngine {
   }
 
   // ---------- startup ----------
-  async begin() {
+  async begin(opts = {}) {
     if (this.state.booted || this.beginning) return; // any key, a tap and the button may all fire
     this.beginning = true;
     setTimeout(() => (this.beginning = false), 1000);
@@ -408,6 +408,8 @@ export class ExamEngine {
       this.log('language_selected', { language: answerLangName(s.setup.lang).en, by: 'teacher' }, null);
       if (talk !== s.setup.lang) return this.say(`${problem ? problem + ' ' : ''}${this.m('answerLangSelected', answerLangName(s.setup.lang).en)}`, MODE.LISTENING_FOR_COMMAND);
     }
+    // Arriving from the join flow: go straight to the first question, no second "start".
+    if (this.state.lang && opts.autoStart && !this.state.started && !problem) return this.startExam();
     if (this.state.lang) return this.say(`${problem ? problem + ' ' : ''}${this.m('langSelected')}`, MODE.LISTENING_FOR_COMMAND);
     this.welcome(problem);
   }

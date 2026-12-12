@@ -155,7 +155,19 @@ export default function App() {
   }, [s.submitted]);
   useEffect(() => {
     // Kiosk / exam-centre setups can open the page with ?autostart=1 (needs a browser that allows autoplay).
-    if (new URLSearchParams(window.location.search).has('autostart')) engine.begin();
+    if (new URLSearchParams(window.location.search).has('autostart')) engine.begin({ autoStart: true });
+    // Coming straight from the student home (same page, sound already allowed): start at once.
+    try {
+      if (sessionStorage.getItem('awaazPariksha.autostart') === '1') {
+        sessionStorage.removeItem('awaazPariksha.autostart');
+        // Use the language the student already chose on the home screen.
+        const homeLang = localStorage.getItem('awaazPariksha.homeLang');
+        if (!engine.state.lang && homeLang && !engine.state.setup.lang) engine.set({ lang: homeLang, answerLang: homeLang });
+        engine.begin({ autoStart: true });
+      }
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   useEffect(() => {

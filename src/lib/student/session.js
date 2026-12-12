@@ -164,6 +164,13 @@ function localBackend(storage = globalThis.localStorage) {
       writeA(all);
       return { ok: true, chained };
     },
+    /** Practice papers for the class of the test with this code. */
+    async practiceList(code) {
+      const tests = await store.listTests();
+      const t = tests.find((x) => x.code === String(code));
+      if (!t) return [];
+      return tests.filter((x) => x.class_id === t.class_id && x.practice && x.code).map((x) => ({ code: x.code, title: x.title, subject: x.subject, language: x.language, questions: publicQuestions(x.questions) }));
+    },
     /** A paper the teacher opened for practice: questions only, nothing saved. */
     async practice(code) {
       const t = (await store.listTests()).find((x) => x.code === String(code) && x.practice);
@@ -202,6 +209,7 @@ async function onlineBackend(url, key) {
     results: (attemptId, token) => call('student_results', { attempt_id: attemptId, token }),
     verifyReceipt: (receipt) => call('verify_receipt', { receipt }),
     practice: (code) => call('student_practice', { code }),
+    practiceList: (code) => call('student_practice_list', { code }),
     rejoinStatus: (requestId, token) => call('student_rejoin_status', { request_id: requestId, request_token: token }),
     async audio(attemptId, token, clip) {
       const path = `${attemptId}/q${clip.q}-${Date.now()}.${clip.ext}`;
@@ -250,13 +258,33 @@ export function secondsLeft({ started_at, server_now, total_minutes }, now = Dat
 
 /** Turns spoken digits ("four two seven nine one three", "427 913") into a 6-digit code, or ''. */
 const DIGIT_WORDS = { zero: '0', oh: '0', o: '0', one: '1', two: '2', to: '2', too: '2', three: '3', four: '4', for: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ek: '1', do: '2', teen: '3', char: '4', chaar: '4', paanch: '5', panch: '5', chhe: '6', che: '6', saat: '7', aath: '8', nau: '9', shunya: '0', 'एक': '1', 'दो': '2', 'तीन': '3', 'चार': '4', 'पांच': '5', 'पाँच': '5', 'छह': '6', 'छः': '6', 'सात': '7', 'आठ': '8', 'नौ': '9', 'शून्य': '0' };
-export function spokenCode(text) {
-  const out = String(text || '')
+/** Every digit said, in order: "four two seven", "427", "double four", "चार दो" → "427", "44", "42". */
+export function spokenDigits(text) {
+  const words = String(text || '')
     .toLowerCase()
     .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
-    .split(/[\s,.-]+/)
-    .map((w) => (/^\d+$/.test(w) ? w : DIGIT_WORDS[w] || ''))
-    .join('');
+    .replace(/(\d)/g, ' $1 ')
+    .split(/[\s,.\-:;]+/)
+    .filter(Boolean);
+  let out = '';
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    const times = { double: 2, triple: 3, डबल: 2, ट्रिपल: 3 }[w];
+    if (times && i + 1 < words.length) {
+      const d = /^\d$/.test(words[i + 1]) ? words[i + 1] : DIGIT_WORDS[words[i + 1]] || '';
+      if (d) {
+        out += d.repeat(times);
+        i++;
+        continue;
+      }
+    }
+    out += /^\d$/.test(w) ? w : DIGIT_WORDS[w] || '';
+  }
+  return out;
+}
+
+export function spokenCode(text) {
+  const out = spokenDigits(text);
   return /^\d{6}$/.test(out) ? out : '';
 }
 

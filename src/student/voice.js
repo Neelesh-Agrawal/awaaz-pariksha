@@ -1,10 +1,17 @@
-// Small speak-and-listen helper for the student home and join screens (before the exam engine
-// takes over). Speaking stops listening, so the app never hears itself.
+// Speak-and-listen helper for the student home and the teacher dashboard (the exam has its own
+// engine in lib/speech.js). Three rules learned the hard way:
+//  1. Never listen while the app is still talking: Chrome reports "done" before the audio has
+//     left the speakers, so we wait until speechSynthesis is really quiet, plus a short gap.
+//  2. Ignore our own echo: on a laptop without headphones the microphone hears the app's last
+//     sentence ("…say yes or no") and would take it as the answer.
+//  3. Keep short words: a one-word reply ("yes", "test") sometimes never becomes "final" in
+//     Chrome, so the last interim result is used when listening ends.
 
 const SR = () => (typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null);
 export const canListen = () => !!SR();
 
 let current = null;
+let lastSaid = '';
 
 export function stopVoice() {
   try {
@@ -20,44 +27,90 @@ export function stopVoice() {
   current = null;
 }
 
-/** Speaks the text; resolves when finished (or after a safety timeout). */
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Speaks the text; resolves only when the speech has really finished (or a safety timeout). */
 export function speak(text, lang = 'en-IN') {
   stopVoice();
+  lastSaid = String(text || '');
   return new Promise((resolve) => {
     const synth = window.speechSynthesis;
     if (!synth || !text) return resolve();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang;
-    const voice = synth.getVoices().find((v) => v.lang === lang) || synth.getVoices().find((v) => v.lang?.startsWith(lang.slice(0, 2)));
+    const voices = synth.getVoices();
+    const voice = voices.find((v) => v.lang === lang) || voices.find((v) => v.lang?.startsWith(lang.slice(0, 2)));
     if (voice) u.voice = voice;
-    const done = () => {
+    let finished = false;
+    const done = async () => {
+      if (finished) return;
+      finished = true;
       clearTimeout(timer);
+      // Wait until the synthesiser is really quiet, then a short gap for the audio tail.
+      for (let i = 0; i < 40 && synth.speaking; i++) await wait(100);
+      await wait(450);
       resolve();
     };
-    const timer = setTimeout(done, Math.max(4000, text.length * 120));
+    // Long safety timeout: some voices never fire onend; slower Hindi voices need more time.
+    const timer = setTimeout(done, 5000 + text.length * 140);
     u.onend = done;
     u.onerror = done;
-    synth.speak(u);
+    setTimeout(() => synth.speak(u), 60); // Chrome drops speak() issued right after cancel()
   });
 }
 
-/** Listens for one utterance. Resolves with the text, or '' on silence or error. */
-export function listen({ lang = 'en-IN', timeoutMs = 9000 } = {}) {
+const words = (s) =>
+  String(s || '')
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+/** True when what was heard is just the app's own last sentence coming back through the mic. */
+export function isEcho(heard, said = lastSaid) {
+  const h = words(heard);
+  const s = new Set(words(said));
+  if (h.length < 3 || !s.size) return false;
+  const inSaid = h.filter((w) => s.has(w)).length;
+  return inSaid / h.length >= 0.8;
+}
+
+/**
+ * Listens for one reply. Resolves with the text, or '' on silence or error.
+ * The app's own echo is ignored and listening carries on until the timeout.
+ */
+export async function listen({ lang = 'en-IN', timeoutMs = 9000 } = {}) {
   const Rec = SR();
-  if (!Rec) return Promise.resolve('');
-  stopVoice();
+  if (!Rec) return '';
+  const until = Date.now() + timeoutMs;
+  for (let round = 0; round < 3 && Date.now() < until; round++) {
+    const t = await listenOnce(Rec, lang, until - Date.now());
+    if (!t) return '';
+    if (!isEcho(t)) return t;
+  }
+  return '';
+}
+
+function listenOnce(Rec, lang, timeoutMs) {
+  try {
+    current?.abort();
+  } catch {
+    /* ignore */
+  }
   return new Promise((resolve) => {
     const r = new Rec();
     current = r;
     r.lang = lang;
-    r.interimResults = false;
+    r.interimResults = true;
     r.continuous = false;
-    r.maxAlternatives = 1;
-    let heard = '';
+    r.maxAlternatives = 3;
+    let finalText = '';
+    let interim = '';
     const finish = () => {
       clearTimeout(timer);
       if (current === r) current = null;
-      resolve(heard.trim());
+      resolve((finalText || interim).trim());
     };
     const timer = setTimeout(() => {
       try {
@@ -65,9 +118,16 @@ export function listen({ lang = 'en-IN', timeoutMs = 9000 } = {}) {
       } catch {
         finish();
       }
-    }, timeoutMs);
+    }, Math.max(1500, timeoutMs));
     r.onresult = (e) => {
-      heard = [...e.results].map((x) => x[0].transcript).join(' ');
+      let f = '';
+      let i = '';
+      for (const res of e.results) {
+        if (res.isFinal) f += ` ${res[0].transcript}`;
+        else i += ` ${res[0].transcript}`;
+      }
+      if (f.trim()) finalText = f.trim();
+      if (i.trim()) interim = i.trim();
     };
     r.onerror = finish;
     r.onend = finish;
@@ -79,5 +139,5 @@ export function listen({ lang = 'en-IN', timeoutMs = 9000 } = {}) {
   });
 }
 
-/** Digits read one by one, in two groups: "4 2 7, 9 1 3". */
+/** Digits read in two groups: "4 2 7, 9 1 3". */
 export const sayDigits = (code) => `${code.slice(0, 3).split('').join(' ')}, ${code.slice(3).split('').join(' ')}`;

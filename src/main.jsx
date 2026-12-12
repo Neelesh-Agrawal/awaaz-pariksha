@@ -15,14 +15,14 @@ import './App.css';
 //   /teacher…    teacher dashboard
 // Moving between areas reloads the page, so the exam's speech engine starts and stops cleanly.
 // No StrictMode: the speech engine is a long-lived singleton with browser side effects.
-import { areaOf, currentPath, fromLegacyHash, navigate } from './lib/nav.js';
+import { areaOf, currentPath, fromLegacyHash, navigate, AREA_EVENT } from './lib/nav.js';
 
 // Old "#/…" links (deck, video, bookmarks) move to the new address.
 const legacy = fromLegacyHash(window.location.hash);
 if (legacy) window.history.replaceState({}, '', legacy);
 // The teacher address (awaaz-teacher.vercel.app) opens straight on the dashboard.
 if (/^awaaz-teacher\./.test(window.location.hostname) && currentPath() === '/') window.history.replaceState({}, '', '/teacher');
-const atStart = areaOf(currentPath());
+let atStart = areaOf(currentPath());
 
 // Back and forward across areas: reload into the right one.
 window.addEventListener('popstate', () => {
@@ -48,4 +48,10 @@ const pages = {
   about: () => import('./about/Landing.jsx'),
 };
 const root = createRoot(document.getElementById('root'));
-pages[atStart]().then(({ default: Page }) => root.render(<Page />));
+pages[atStart]().then(({ default: Page }) => root.render(<Page key={atStart} />));
+
+// Student home → test: swap the screen without reloading the page.
+window.addEventListener(AREA_EVENT, (e) => {
+  atStart = e.detail;
+  pages[atStart]().then(({ default: Page }) => root.render(<Page key={atStart} />));
+});
