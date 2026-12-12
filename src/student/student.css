@@ -79,3 +79,4 @@
 .s-lang button[aria-pressed='true'] { background: var(--brand); color: #fff; }
 .s-consent { font-size: .92rem; color: var(--ink-2); padding: 8px 12px; border-left: 3px solid var(--recording); background: var(--recording-bg); border-radius: 6px; }
 .s-receipt-wait { margin-top: 14px; }
+.s-teacher-practice { margin-top: 22px; padding-top: 18px; border-top: 1px dashed var(--line-strong); }

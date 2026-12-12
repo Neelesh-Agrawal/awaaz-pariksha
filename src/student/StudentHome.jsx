@@ -6,7 +6,7 @@
 // Take test: 6-digit code (read back, yes/no) → name or roll number (also the microphone check)
 // → "Roll 14, Riya Sharma. Is that you?" → the exam opens.
 import React, { useEffect, useRef, useState } from 'react';
-import { getStudentBackend, spokenCode, saveSession, loadSession } from '../lib/student/session.js';
+import { getStudentBackend, spokenCode, saveSession, loadSession, savePracticePaper } from '../lib/student/session.js';
 import { parseYesNo, parseLanguage } from '../lib/commandParser.js';
 import { HOME_PROMPTS, START_WORDS } from './homePrompts.js';
 import { studentChoice } from '../lib/voiceNav.js';
@@ -40,6 +40,7 @@ export default function StudentHome() {
   const [candidates, setCandidates] = useState([]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
+  const [practiceIn, setPracticeIn] = useState('');
   const [lang, setLang] = useState(() => { try { return localStorage.getItem(LANG_KEY) === 'hi-IN' ? 'hi-IN' : 'en-IN'; } catch { return 'en-IN'; } });
   const langRef = useRef(lang);
   const run = useRef(0);
@@ -152,8 +153,21 @@ export default function StudentHome() {
   const practiceVoice = async (id) => {
     await say(P().practice, id);
     const t = await hear(id);
+    const code = spokenCode(t);
+    if (code) {
+      const p = await findPractice(code);
+      if (p) {
+        await say(`${P().openingPractice} ${p.title}.`, id);
+        savePracticePaper(p);
+        navigate('/practice');
+        return;
+      }
+      await say(P().noPractice, id);
+      return practiceVoice(id);
+    }
     if (START_WORDS.test(t) || parseYesNo(t) === 'yes') {
       await say(P().openingPractice, id);
+      savePracticePaper(null);
       navigate('/practice');
       return;
     }
@@ -261,6 +275,28 @@ export default function StudentHome() {
     saveSession({ ...s, code: t.code, fetchedAt: Date.now(), studentName: m.name, roll: m.roll });
     if (id != null) await say(`${P().consent} ${P().welcomeName(m.name.split(' ')[0])}`, id);
     navigate('/exam');
+  };
+
+  // ── practice: the built-in paper, or one the teacher opened for practice ──
+  const startPractice = (paper) => {
+    quiet();
+    savePracticePaper(paper);
+    navigate('/practice');
+  };
+  const findPractice = async (code) => {
+    const backend = await getStudentBackend();
+    const p = backend.practice ? await backend.practice(code) : null;
+    return p?.questions?.length ? { ...p, code } : null;
+  };
+  const onPracticeCode = (e) => {
+    e.preventDefault();
+    act(async () => {
+      const code = spokenCode(practiceIn);
+      if (!code) return setSaid('Type the 6 digits of the practice code.');
+      const p = await findPractice(code);
+      if (!p) return setSaid('No practice paper has that code. Ask your teacher to open it for practice.');
+      startPractice(p);
+    });
   };
 
   // ── clicks and typing ──
@@ -475,9 +511,18 @@ export default function StudentHome() {
               </dl>
               <h2 id="prac-h" className="sr-only">Practice paper</h2>
               <div className="s-inline">
-                <a className="btn primary big" href="/practice">Start practice</a>
+                <button type="button" className="btn primary big" onClick={() => startPractice(null)}>Start practice</button>
                 <span className="s-help">Or say “start” after Speak with me.</span>
               </div>
+              <form className="s-form s-teacher-practice" onSubmit={onPracticeCode}>
+                <label htmlFor="s-pcode" className="s-label">Practice a paper from your teacher</label>
+                <div className="s-inline">
+                  <input id="s-pcode" className="s-code-input" inputMode="numeric" autoComplete="off" maxLength={7} placeholder="000 000"
+                    value={practiceIn} onChange={(e) => setPracticeIn(e.target.value.replace(/[^\d ]/g, ''))} />
+                  <button className="btn big" disabled={busy}>Open paper</button>
+                </div>
+                <p className="s-help">Use the code your teacher gave for practice. Nothing is marked or sent.</p>
+              </form>
             </section>
             <aside className="ui-sheet">
               <p className="ui-section-title">Things you can say</p>

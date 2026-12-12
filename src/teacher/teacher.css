@@ -148,3 +148,4 @@
 .t-doubt { text-decoration: underline wavy color-mix(in srgb, var(--amber) 80%, transparent); text-underline-offset: 4px; cursor: help; }
 .t-doubt-note { font-size: .92rem; color: var(--amber); padding: 8px 12px; border-radius: 8px; background: var(--amber-bg); border: 1px solid color-mix(in srgb, var(--amber) 25%, transparent); }
 .t-doubt-note q { quotes: '“' '”'; font-weight: 700; }
+.t-practice { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--green) 40%, transparent); font-weight: 700; color: var(--ink); } .t-practice input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--brand); }

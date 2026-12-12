@@ -3,7 +3,7 @@
 // after a crash or on another device, stops the exam when time is up (no "no"), and seals the
 // answers on submit, reading the seal code aloud. Practice (/practice) stays fully offline.
 import { MODE } from '../lib/engine.js';
-import { getStudentBackend, loadSession, saveSession, secondsLeft } from '../lib/student/session.js';
+import { getStudentBackend, loadSession, saveSession, secondsLeft, loadPracticePaper } from '../lib/student/session.js';
 import { attachRecorder } from './recorder.js';
 
 const SAVE_DELAY_MS = 1500;
@@ -14,8 +14,17 @@ export function attachTestSession(engine, path = window.location.pathname) {
   const s = loadSession();
 
   if (path.startsWith('/practice')) {
-    // Back to the built-in practice paper if a test paper is loaded.
-    if (engine.state.setup.attemptId) engine.applySetup({});
+    // A practice paper from the teacher (opened from the Practice tab), else the built-in one.
+    const p = loadPracticePaper();
+    if (p?.questions?.length) {
+      if (engine.state.setup.practiceCode !== p.code) {
+        engine.applySetup({ title: `Practice: ${p.title}`, questions: p.questions, durationMin: 0, lang: p.language });
+        engine.reset();
+        engine.set({ setup: { ...engine.state.setup, practiceCode: p.code } });
+      }
+    } else if (engine.state.setup.attemptId || engine.state.setup.practiceCode) {
+      engine.applySetup({});
+    }
     return null;
   }
   if (!path.startsWith('/exam') || !s?.attempt_id || !s.token) return null;

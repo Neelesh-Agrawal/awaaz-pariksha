@@ -1409,6 +1409,22 @@ function TestPage({ store, id, say, reload }) {
           <span>Test code</span>
           <strong>{t.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</strong>
           <span className="muted">Students say this code to join. Unpublish to change the questions.</span>
+          <label className="t-practice">
+            <input
+              type="checkbox"
+              checked={!!t.practice}
+              disabled={busy === 'practice'}
+              onChange={(e) => {
+                const on = e.target.checked;
+                if (on && !window.confirm('Let students practise with this paper using the same code? Turn this on after the test is over, or for a practice paper. Answers and marking points stay hidden.')) return;
+                run('practice', async () => {
+                  setT(await store.saveTest({ id: t.id, practice: on }));
+                  say(on ? 'Students can now practise with this paper in Practice, using its code.' : 'Practice with this paper is off.');
+                });
+              }}
+            />
+            <span>Open for practice: students can use this code in Practice (nothing is marked)</span>
+          </label>
         </div>
       )}
 

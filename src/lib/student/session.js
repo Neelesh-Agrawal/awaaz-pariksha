@@ -160,6 +160,11 @@ function localBackend(storage = globalThis.localStorage) {
       writeA(all);
       return { ok: true, chained };
     },
+    /** A paper the teacher opened for practice: questions only, nothing saved. */
+    async practice(code) {
+      const t = (await store.listTests()).find((x) => x.code === String(code) && x.practice);
+      return t ? { title: t.title, subject: t.subject, language: t.language, questions: publicQuestions(t.questions) } : null;
+    },
     /** One-device mode has no school server to sign receipts. */
     async verifyReceipt() {
       return null;
@@ -192,6 +197,7 @@ async function onlineBackend(url, key) {
     submit: (attemptId, token, data) => call('student_submit', { attempt_id: attemptId, token, data: data || {} }),
     results: (attemptId, token) => call('student_results', { attempt_id: attemptId, token }),
     verifyReceipt: (receipt) => call('verify_receipt', { receipt }),
+    practice: (code) => call('student_practice', { code }),
     async audio(attemptId, token, clip) {
       const path = `${attemptId}/q${clip.q}-${Date.now()}.${clip.ext}`;
       const { error } = await sb.storage.from('audio').upload(path, clip.blob, { contentType: clip.blob.type || 'audio/webm', upsert: false });
@@ -247,4 +253,22 @@ export function spokenCode(text) {
     .map((w) => (/^\d+$/.test(w) ? w : DIGIT_WORDS[w] || ''))
     .join('');
   return /^\d{6}$/.test(out) ? out : '';
+}
+
+// ── a teacher's practice paper, handed to the practice screen (this tab only) ──
+const PRACTICE_KEY = 'awaazPariksha.practicePaper.v1';
+export function savePracticePaper(p) {
+  try {
+    if (p) sessionStorage.setItem(PRACTICE_KEY, JSON.stringify(p));
+    else sessionStorage.removeItem(PRACTICE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+export function loadPracticePaper() {
+  try {
+    return JSON.parse(sessionStorage.getItem(PRACTICE_KEY) || 'null');
+  } catch {
+    return null;
+  }
 }
