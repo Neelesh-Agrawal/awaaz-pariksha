@@ -12,7 +12,7 @@ import { attachTestSession } from './student/examSync.js';
 const engine = new ExamEngine();
 // Only in development: in the live app this would let anyone change answers from DevTools.
 if (typeof window !== 'undefined' && import.meta.env?.DEV) window.__awaaz = engine;
-// A test joined from the student home (#/exam): server clock, online saving, resume, seal.
+// A test joined from the student home (/exam): server clock, online saving, resume, seal.
 attachTestSession(engine);
 
 // Optional AI helper for instructions the rules do not understand. Off when no key is set.
@@ -360,7 +360,7 @@ function Home({ s }) {
 
         <details className="teacher-home">
           <summary>For teachers and parents: set a question paper</summary>
-          <p className="home-note"><a href="#/teacher">Open the teacher dashboard</a>: classes, AI-drafted papers you approve, and test codes.</p>
+          <p className="home-note"><a href="/teacher">Open the teacher dashboard</a>: classes, AI-drafted papers you approve, and test codes.</p>
           <TeacherSetup engine={engine} s={s} />
           <h2 className="sub-h">Exam readiness: offline speech</h2>
           <ExamReadiness engine={engine} s={s} />

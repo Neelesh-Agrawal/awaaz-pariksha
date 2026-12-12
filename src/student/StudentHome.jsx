@@ -12,15 +12,16 @@ import { HOME_PROMPTS, START_WORDS } from './homePrompts.js';
 import { studentChoice } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, sayDigits, canListen } from './voice.js';
+import { navigate, currentPath, onNavigate } from '../lib/nav.js';
 import { Masthead, TabBar, MicButton, PageHead, Empty, StatusBar, useOnline } from '../ui/Shell.jsx';
 import './student.css';
 
 const LANG_KEY = 'awaazPariksha.homeLang';
-const TAB_HASH = { test: '#/', practice: '#/s/practice', results: '#/s/results' };
+const TAB_HASH = { test: '/student', practice: '/student/practice', results: '/student/results' };
 const tabFromHash = () => {
-  const h = window.location.hash;
-  if (h.startsWith('#/s/practice')) return 'practice';
-  if (h.startsWith('#/s/results')) return 'results';
+  const h = currentPath();
+  if (h.startsWith('/student/practice')) return 'practice';
+  if (h.startsWith('/student/results')) return 'results';
   return 'test';
 };
 const spaced = (code) => (code ? `${code.slice(0, 3)} ${code.slice(3)}` : '');
@@ -50,9 +51,9 @@ export default function StudentHome() {
   useEffect(() => {
     document.title = 'Awaaz Pariksha · Student';
     const on = () => setTab(tabFromHash());
-    window.addEventListener('hashchange', on);
+    const off = onNavigate(on);
     return () => {
-      window.removeEventListener('hashchange', on);
+      off();
       stopVoice();
     };
   }, []);
@@ -110,7 +111,7 @@ export default function StudentHome() {
     setVoice('off');
   };
   const showTab = (t) => {
-    if (tabFromHash() !== t) window.location.hash = TAB_HASH[t];
+    if (tabFromHash() !== t) navigate(TAB_HASH[t]);
     setTab(t);
   };
   const switchLang = (l) => {
@@ -151,7 +152,7 @@ export default function StudentHome() {
     const t = await hear(id);
     if (START_WORDS.test(t) || parseYesNo(t) === 'yes') {
       await say(P().openingPractice, id);
-      window.location.hash = '#/practice';
+      navigate('/practice');
       return;
     }
     const c = studentChoice(t);
@@ -257,7 +258,7 @@ export default function StudentHome() {
     }
     saveSession({ ...s, code: t.code, fetchedAt: Date.now(), studentName: m.name, roll: m.roll });
     if (id != null) await say(`${P().consent} ${P().welcomeName(m.name.split(' ')[0])}`, id);
-    window.location.hash = '#/exam';
+    navigate('/exam');
   };
 
   // ── clicks and typing ──
@@ -443,7 +444,7 @@ export default function StudentHome() {
                   <p className="ui-section-title">Unfinished test</p>
                   <h2 id="resume-h">{saved.title}</h2>
                   <p className="muted">{saved.studentName}{saved.roll ? ` · Roll ${saved.roll}` : ''}. Your answers are saved.</p>
-                  <a className="btn primary" href="#/exam">Continue the test</a>
+                  <a className="btn primary" href="/exam">Continue the test</a>
                 </section>
               )}
               <section className="ui-sheet" aria-labelledby="how-h">
@@ -472,7 +473,7 @@ export default function StudentHome() {
               </dl>
               <h2 id="prac-h" className="sr-only">Practice paper</h2>
               <div className="s-inline">
-                <a className="btn primary big" href="#/practice">Start practice</a>
+                <a className="btn primary big" href="/practice">Start practice</a>
                 <span className="s-help">Or say “start” after Speak with me.</span>
               </div>
             </section>

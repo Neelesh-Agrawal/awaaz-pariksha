@@ -1,7 +1,7 @@
 // Connects the exam engine to a joined test (see StudentHome): loads the teacher's paper, uses
 // the server's clock, saves the answers online as the student goes (debounced), restores them
 // after a crash or on another device, stops the exam when time is up (no "no"), and seals the
-// answers on submit, reading the seal code aloud. Practice (#/practice) stays fully offline.
+// answers on submit, reading the seal code aloud. Practice (/practice) stays fully offline.
 import { MODE } from '../lib/engine.js';
 import { getStudentBackend, loadSession, saveSession, secondsLeft } from '../lib/student/session.js';
 import { attachRecorder } from './recorder.js';
@@ -10,15 +10,15 @@ const SAVE_DELAY_MS = 1500;
 const HARD_STOP_GRACE_MS = 15000;
 const spell = (seal) => `${seal.slice(0, 4).split('').join(' ')}, ${seal.slice(4).split('').join(' ')}`;
 
-export function attachTestSession(engine, hash = window.location.hash) {
+export function attachTestSession(engine, path = window.location.pathname) {
   const s = loadSession();
 
-  if (hash.startsWith('#/practice')) {
+  if (path.startsWith('/practice')) {
     // Back to the built-in practice paper if a test paper is loaded.
     if (engine.state.setup.attemptId) engine.applySetup({});
     return null;
   }
-  if (!hash.startsWith('#/exam') || !s?.attempt_id || !s.token) return null;
+  if (!path.startsWith('/exam') || !s?.attempt_id || !s.token) return null;
 
   if (engine.state.setup.attemptId !== s.attempt_id) {
     engine.applySetup({ title: s.title, questions: s.questions, durationMin: s.duration_min, extraTime: s.extra_time, lang: s.language });

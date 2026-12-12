@@ -9,26 +9,35 @@ import '@fontsource/noto-sans-tamil/700.css';
 import '@fontsource/domine/700.css';
 import './App.css';
 
-// Three screens share one page, each loaded only when needed:
-//   #/teacher…   teacher dashboard
-//   #/exam       a joined test (the exam engine, with online saving)
-//   #/practice   the built-in practice paper (the exam engine, offline)
-//   #/about      what Awaaz Pariksha is, for schools, mentors and judges
-//   anything else  the student home: Take test, Practice, My results
-// Moving between them reloads the page, so the exam's speech engine starts and stops cleanly.
+// One page, four areas, each loaded only when needed (see src/lib/nav.js for the addresses):
+//   /            the website          /student…   student home: Take test, Practice, My results
+//   /exam        a joined test        /practice   the built-in practice paper (offline)
+//   /teacher…    teacher dashboard
+// Moving between areas reloads the page, so the exam's speech engine starts and stops cleanly.
 // No StrictMode: the speech engine is a long-lived singleton with browser side effects.
-const area = () => {
-  const h = window.location.hash;
-  if (h.startsWith('#/teacher')) return 'teacher';
-  if (h.startsWith('#/exam')) return 'exam';
-  if (h.startsWith('#/practice')) return 'practice';
-  if (h.startsWith('#/about')) return 'about';
-  return 'home';
-};
-const atStart = area();
+import { areaOf, currentPath, fromLegacyHash, navigate } from './lib/nav.js';
 
-window.addEventListener('hashchange', () => {
-  if (area() !== atStart) window.location.reload();
+// Old "#/…" links (deck, video, bookmarks) move to the new address.
+const legacy = fromLegacyHash(window.location.hash);
+if (legacy) window.history.replaceState({}, '', legacy);
+// The teacher address (awaaz-teacher.vercel.app) opens straight on the dashboard.
+if (/^awaaz-teacher\./.test(window.location.hostname) && currentPath() === '/') window.history.replaceState({}, '', '/teacher');
+const atStart = areaOf(currentPath());
+
+// Back and forward across areas: reload into the right one.
+window.addEventListener('popstate', () => {
+  if (areaOf(currentPath()) !== atStart) window.location.reload();
+});
+
+// Links inside the app move without a full page load when they stay in the same area.
+document.addEventListener('click', (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest?.('a[href]');
+  if (!a || a.target || a.hasAttribute('download')) return;
+  const href = a.getAttribute('href');
+  if (!href || !href.startsWith('/') || href.startsWith('//') || href.startsWith('/api/')) return;
+  e.preventDefault();
+  navigate(href);
 });
 
 const pages = {

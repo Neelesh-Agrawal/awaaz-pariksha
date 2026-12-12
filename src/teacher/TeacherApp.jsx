@@ -1,10 +1,11 @@
-// Teacher dashboard: tabs for Classes · Tests · Results · Analytics, opened at #/teacher.
+// Teacher dashboard: tabs for Classes · Tests · Results · Analytics, opened at /teacher.
 // AI-drafted question papers that the teacher edits, approves and publishes with a 6-digit code.
 // The AI only drafts. Nothing reaches a student until the teacher publishes.
 // Everything is clickable; the Voice button adds spoken navigation ("open class 8 B",
 // "publish this test", "how did the class do"), parsed by plain rules in lib/voiceNav.js.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getStore } from '../lib/store/index.js';
+import { navigate, currentPath, onNavigate } from '../lib/nav.js';
 import { parseClassList } from '../lib/classList.js';
 import { seedDemo, DEMO_REQUEST, DEMO_SCHOOL } from '../lib/demoData.js';
 import { validatePaper, normalizePaperInput } from '../../shared/paperAgent.js';
@@ -27,18 +28,17 @@ const LANGS = [
 ];
 const className = (c) => (c ? `${c.name}${c.section ? ` ${c.section}` : ''}` : 'No class');
 const go = (path) => {
-  window.location.hash = `#/teacher${path}`;
+  navigate(`/teacher${path === '/' ? '' : path}`);
 };
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
 const spacedCode = (c) => (c ? c.replace(/(\d{3})(\d{3})/, '$1 $2') : '—');
 
 function useRoute() {
-  const read = () => window.location.hash.replace(/^#\/teacher/, '') || '/';
+  const read = () => currentPath().replace(/^\/teacher/, '') || '/';
   const [route, setRoute] = useState(read);
   useEffect(() => {
     const on = () => setRoute(read());
-    window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
+    return onNavigate(on);
   }, []);
   return route;
 }
@@ -172,7 +172,7 @@ export default function TeacherApp() {
       return talk(cmd.type === 'publish' ? 'Publishing. Check the questions shown, then confirm.' : 'Unpublishing.', id);
     }
     if (cmd.type === 'student') {
-      window.location.hash = '#/';
+      navigate('/student');
       return;
     }
     if (cmd.type === 'signout') return signOut();
@@ -215,10 +215,10 @@ export default function TeacherApp() {
   const published = data.tests.filter((t) => t.status === 'published').length;
   const submitted = data.attempts.filter((a) => a.submitted_at).length;
   const tabs = [
-    { id: 'classes', label: 'Classes', href: '#/teacher/classes', hint: data.loaded ? data.classes.length : null },
-    { id: 'tests', label: 'Tests', href: '#/teacher/tests', hint: data.loaded ? data.tests.length : null },
-    { id: 'results', label: 'Results', href: '#/teacher/results', hint: data.loaded && submitted ? submitted : null },
-    { id: 'analytics', label: 'Analytics', href: '#/teacher/analytics' },
+    { id: 'classes', label: 'Classes', href: '/teacher/classes', hint: data.loaded ? data.classes.length : null },
+    { id: 'tests', label: 'Tests', href: '/teacher/tests', hint: data.loaded ? data.tests.length : null },
+    { id: 'results', label: 'Results', href: '/teacher/results', hint: data.loaded && submitted ? submitted : null },
+    { id: 'analytics', label: 'Analytics', href: '/teacher/analytics' },
   ];
 
   let page;
@@ -393,7 +393,7 @@ function ClassesTab({ store, data, say, reload }) {
             <ul className="ui-rows">
               {classes.map((c) => (
                 <li key={c.id}>
-                  <a className="ui-row" href={`#/teacher/class/${c.id}`}>
+                  <a className="ui-row" href={`/teacher/class/${c.id}`}>
                     <span className="t-avatar" aria-hidden="true">{(c.name.match(/\d+/) || [c.name[0]])[0]}{c.section}</span>
                     <span className="ui-row-main">
                       <span className="ui-row-title">{className(c)}</span>
@@ -457,7 +457,7 @@ function TestsTab({ data }) {
       <PageHead
         title="Tests"
         sub="The AI drafts a paper from your chapters. You check every question, then publish it with a code."
-        actions={<a className="btn primary" href="#/teacher/new">New test</a>}
+        actions={<a className="btn primary" href="/teacher/new">New test</a>}
       />
       <section className="ui-sheet" aria-label="Your tests">
         {tests.length ? (
@@ -466,7 +466,7 @@ function TestsTab({ data }) {
               const done = attempts.filter((a) => a.test_id === t.id && a.submitted_at).length;
               return (
                 <li key={t.id}>
-                  <a className="ui-row" href={`#/teacher/test/${t.id}`}>
+                  <a className="ui-row" href={`/teacher/test/${t.id}`}>
                     <span className="ui-row-main">
                       <span className="ui-row-title">{t.title || 'Untitled test'}</span>
                       <span className="ui-row-sub">
@@ -485,7 +485,7 @@ function TestsTab({ data }) {
             })}
           </ul>
         ) : (
-          <Empty title="No tests yet" action={<a className="btn primary" href="#/teacher/new">Create the first test</a>}>
+          <Empty title="No tests yet" action={<a className="btn primary" href="/teacher/new">Create the first test</a>}>
             Ask the AI to draft one, upload a PDF, or type the questions.
           </Empty>
         )}
@@ -514,7 +514,7 @@ function ResultsTab({ data }) {
               const cls = classes.find((c) => c.id === t.class_id);
               return (
                 <li key={t.id}>
-                  <a className="ui-row" href={`#/teacher/results/${t.id}`}>
+                  <a className="ui-row" href={`/teacher/results/${t.id}`}>
                     <span className="ui-row-main">
                       <span className="ui-row-title">{t.title}</span>
                       <span className="ui-row-sub">{className(cls)} · code {spacedCode(t.code)}</span>
@@ -574,7 +574,7 @@ function ResultsDetail({ store, id, data, say, reload }) {
     else setStudents([]);
   }, [store, t?.class_id]);
   if (!data.loaded || students === null) return <p className="muted">Loading…</p>;
-  if (!t) return <p>Test not found. <a href="#/teacher/results">Back to results</a></p>;
+  if (!t) return <p>Test not found. <a href="/teacher/results">Back to results</a></p>;
   const qCount = (t.questions || []).length;
   const max = testMax(t);
   const mine = data.attempts.filter((a) => a.test_id === id);
@@ -621,7 +621,7 @@ function ResultsDetail({ store, id, data, say, reload }) {
 
   return (
     <>
-      <a className="ui-back" href="#/teacher/results">← All results</a>
+      <a className="ui-back" href="/teacher/results">← All results</a>
       <PageHead
         eyebrow="Results"
         title={t.title}
@@ -671,7 +671,7 @@ function ResultsDetail({ store, id, data, say, reload }) {
                       : st === 'none' ? <span className="muted">Not marked</span>
                         : <span><strong>{fmt(totalOf(mr))}</strong>/{max} {st === 'done' ? <span className="ui-pill good plain">Approved</span> : <span className="ui-pill warn plain">To check</span>}</span>}
                   </td>
-                  <td>{a?.submitted_at && <a className="btn quiet t-small" href={`#/teacher/results/${t.id}/${a.id}`}>{st === 'done' ? 'View' : 'Mark'}</a>}</td>
+                  <td>{a?.submitted_at && <a className="btn quiet t-small" href={`/teacher/results/${t.id}/${a.id}`}>{st === 'done' ? 'View' : 'Mark'}</a>}</td>
                 </tr>
               );
             })}
@@ -805,7 +805,7 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
     if (t?.class_id) store.listStudents(t.class_id).then((ss) => setStudent(ss.find((s) => s.id === a.student_id) || null));
   }, [store, attemptId, a?.id, t?.class_id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data.loaded || sub === undefined) return <p className="muted">{msg || 'Loading…'}</p>;
-  if (!t || !a) return <p>Not found. <a href="#/teacher/results">Back to results</a></p>;
+  if (!t || !a) return <p>Not found. <a href="/teacher/results">Back to results</a></p>;
 
   const questions = t.questions || [];
   const rows = data.marks.filter((m) => m.attempt_id === attemptId);
@@ -844,15 +844,15 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
 
   return (
     <>
-      <a className="ui-back" href={`#/teacher/results/${testId}`}>← {t.title}</a>
+      <a className="ui-back" href={`/teacher/results/${testId}`}>← {t.title}</a>
       <PageHead
         eyebrow={`Roll ${student?.roll ?? '—'} · submitted ${when(a.submitted_at)}`}
         title={student?.name || 'Student'}
         sub={<>Seal <strong className="ui-code">{a.seal ? `${a.seal.slice(0, 4)} ${a.seal.slice(4)}` : '—'}</strong> · {rows.length ? <>suggested {fmt(rows.reduce((s, r) => s + (Number(r.ai_marks) || 0), 0))}, final <strong>{fmt(totalOf(rows))}</strong> out of {max}</> : `out of ${max}`}</>}
         actions={
           <>
-            {prev && <a className="btn quiet" href={`#/teacher/results/${testId}/${prev.id}`}>← Previous</a>}
-            {next && <a className="btn quiet" href={`#/teacher/results/${testId}/${next.id}`}>Next →</a>}
+            {prev && <a className="btn quiet" href={`/teacher/results/${testId}/${prev.id}`}>← Previous</a>}
+            {next && <a className="btn quiet" href={`/teacher/results/${testId}/${next.id}`}>Next →</a>}
           </>
         }
       />
@@ -1023,7 +1023,7 @@ function AnalyticsTab({ data, published, submitted }) {
               const pct = size ? Math.round((done / size) * 100) : 0;
               return (
                 <li key={t.id}>
-                  <span className="t-bars-label"><a href={`#/teacher/results/${t.id}`}>{t.title}</a><span className="muted"> · {className(classes.find((c) => c.id === t.class_id))}</span></span>
+                  <span className="t-bars-label"><a href={`/teacher/results/${t.id}`}>{t.title}</a><span className="muted"> · {className(classes.find((c) => c.id === t.class_id))}</span></span>
                   <span className="ui-bar good" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
                   <span className="t-bars-num">{done}/{size} · {pct}%</span>
                 </li>
@@ -1091,10 +1091,10 @@ function ClassPage({ store, id, say, reload }) {
   useEffect(() => { load().catch((e) => say(e.message)); }, [load, say]);
 
   if (cls === null) return <p className="muted">Loading…</p>;
-  if (!cls) return <p>Class not found. <a href="#/teacher/classes">Back</a></p>;
+  if (!cls) return <p>Class not found. <a href="/teacher/classes">Back</a></p>;
   return (
     <>
-    <a className="ui-back" href="#/teacher/classes">← All classes</a>
+    <a className="ui-back" href="/teacher/classes">← All classes</a>
     <section className="ui-sheet t-card" aria-labelledby="class-h">
       <PageHead eyebrow="Class" title={<span id="class-h">{className(cls)}</span>} sub={`${students.length} ${students.length === 1 ? 'student' : 'students'}`} />
       {students.length ? (
@@ -1233,7 +1233,7 @@ function NewTest({ store, say }) {
 
   return (
     <>
-    <a className="ui-back" href="#/teacher/tests">← All tests</a>
+    <a className="ui-back" href="/teacher/tests">← All tests</a>
     <section className="ui-sheet t-card" aria-labelledby="new-h">
       <PageHead eyebrow="New test" title={<span id="new-h">Draft a question paper</span>} sub="Tell the AI what to test. It drafts a paper that can be answered by voice, with marking points for each question. You check every question before anything reaches students." />
       <form onSubmit={(e) => { e.preventDefault(); draft(); }} className="t-form">
@@ -1315,7 +1315,7 @@ function TestPage({ store, id, say, reload }) {
   }, []);
 
   if (t === null) return <p className="muted">Loading…</p>;
-  if (!t) return <p>Test not found. <a href="#/teacher/tests">Back</a></p>;
+  if (!t) return <p>Test not found. <a href="/teacher/tests">Back</a></p>;
   const published = t.status === 'published';
   const edit = (patch) => {
     setT({ ...t, ...patch });
@@ -1366,7 +1366,7 @@ function TestPage({ store, id, say, reload }) {
 
   return (
     <>
-    <a className="ui-back" href="#/teacher/tests">← All tests</a>
+    <a className="ui-back" href="/teacher/tests">← All tests</a>
     <section className="ui-sheet t-card" aria-labelledby="test-h">
       <div className="t-head">
         <PageHead eyebrow={t.source === 'ai' ? 'AI draft' : t.source === 'pdf' ? 'From a PDF' : 'Typed'} title={<span id="test-h">{t.title || 'Untitled test'}</span>} />
