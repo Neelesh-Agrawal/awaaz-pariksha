@@ -106,14 +106,39 @@ export function createLocalStore(storage = globalThis.localStorage) {
         .students.filter((s) => s.class_id === classId)
         .sort((a, b) => a.roll.localeCompare(b.roll, 'en', { numeric: true }));
     },
-    /** Replace the class list with these rows ({ roll, name }). */
+    /** Make the class list match these rows ({ roll, name }); same rules as the online store. */
     async replaceStudents(classId, rows) {
+      const attempts = Object.values(readAttempts());
       return change((db) => {
         needTeacher(db);
-        db.students = db.students.filter((s) => s.class_id !== classId);
-        const added = rows.map((r) => ({ id: uid(), class_id: classId, roll: r.roll, name: r.name }));
-        db.students.push(...added);
-        return added;
+        const cur = db.students.filter((x) => x.class_id === classId);
+        const want = new Set(rows.map((r) => r.roll));
+        for (const x of cur.filter((c) => !want.has(c.roll))) {
+          if (attempts.some((a) => a.student_id === x.id)) throw new Error(`${x.name} has test records, which are kept, so they cannot be removed.`);
+        }
+        db.students = db.students.filter((x) => x.class_id !== classId || want.has(x.roll));
+        for (const r of rows) {
+          const old = db.students.find((x) => x.class_id === classId && x.roll === r.roll);
+          if (old) old.name = r.name;
+          else db.students.push({ id: uid(), class_id: classId, roll: r.roll, name: r.name });
+        }
+        return db.students.filter((x) => x.class_id === classId);
+      });
+    },
+    async addStudent(classId, { roll, name }) {
+      return change((db) => {
+        needTeacher(db);
+        const r = String(roll).trim();
+        if (db.students.some((x) => x.class_id === classId && x.roll === r)) throw new Error(`Roll ${r} is already in this class.`);
+        const st = { id: uid(), class_id: classId, roll: r, name: String(name).trim() };
+        db.students.push(st);
+        return st;
+      });
+    },
+    async removeStudent(id, name = 'This student') {
+      if (Object.values(readAttempts()).some((a) => a.student_id === id)) throw new Error(`${name} has test records, which are kept, so they cannot be removed.`);
+      change((db) => {
+        db.students = db.students.filter((x) => x.id !== id);
       });
     },
 
@@ -201,6 +226,11 @@ export function createLocalStore(storage = globalThis.localStorage) {
     async audioBlob(path) {
       return getClip(path);
     },
+    /** One device: a reload resumes on its own, so there are no rejoin requests. */
+    async listRejoinRequests() {
+      return [];
+    },
+    async decideRejoin() {},
     async verifyReceipt() {
       return null;
     },

@@ -156,3 +156,7 @@
 .t-aicheck-num { font-size: 1.05rem; }
 .t-aicheck-num strong { font-family: var(--serif); font-size: 1.6rem; }
 @media (max-width: 760px) { .t-two { grid-template-columns: 1fr; } }
+.t-addone { padding: 12px 0; border-bottom: 1px dashed var(--line-strong); }
+.t-rejoin { border-left: 4px solid var(--amber); display: grid; gap: 8px; }
+.t-rejoin ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.t-rejoin li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }

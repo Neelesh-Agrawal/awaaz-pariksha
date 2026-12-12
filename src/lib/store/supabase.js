@@ -78,13 +78,41 @@ export async function createSupabaseStore(url, anonKey) {
       fail(error, 'Reading the class list');
       return data.sort((a, b) => a.roll.localeCompare(b.roll, 'en', { numeric: true }));
     },
+    /**
+     * Make the class list match these rows ({ roll, name }) without breaking past results:
+     * a roll that is already there keeps its student (the name is updated), new rolls are added,
+     * and rolls no longer listed are removed (refused for a student with test records).
+     */
     async replaceStudents(classId, rows) {
-      const del = await sb.from('students').delete().eq('class_id', classId);
-      fail(del.error, 'Replacing the class list');
-      if (!rows.length) return [];
-      const { data, error } = await sb.from('students').insert(rows.map((r) => ({ class_id: classId, roll: r.roll, name: r.name }))).select();
-      fail(error, 'Saving the class list');
+      const cur = await this.listStudents(classId);
+      const byRoll = new Map(cur.map((x) => [x.roll, x]));
+      const want = new Set(rows.map((r) => r.roll));
+      for (const x of cur.filter((c) => !want.has(c.roll))) await this.removeStudent(x.id, x.name);
+      for (const r of rows) {
+        const old = byRoll.get(r.roll);
+        if (old && old.name !== r.name) {
+          const { error } = await sb.from('students').update({ name: r.name }).eq('id', old.id);
+          fail(error, 'Saving the class list');
+        }
+      }
+      const add = rows.filter((r) => !byRoll.has(r.roll)).map((r) => ({ class_id: classId, roll: r.roll, name: r.name }));
+      if (add.length) {
+        const { error } = await sb.from('students').insert(add);
+        fail(error, 'Saving the class list');
+      }
+      return this.listStudents(classId);
+    },
+    async addStudent(classId, { roll, name }) {
+      const { data, error } = await sb.from('students').insert({ class_id: classId, roll: String(roll).trim(), name: String(name).trim() }).select().single();
+      if (error && /duplicate|unique/i.test(error.message)) throw new Error(`Roll ${roll} is already in this class.`);
+      fail(error, 'Adding the student');
       return data;
+    },
+    async removeStudent(id, name = 'This student') {
+      const { count } = await sb.from('attempts').select('id', { count: 'exact', head: true }).eq('student_id', id);
+      if (count) throw new Error(`${name} has test records, which are kept, so they cannot be removed.`);
+      const { error } = await sb.from('students').delete().eq('id', id);
+      fail(error, 'Removing the student');
     },
 
     async listTests() {
@@ -170,6 +198,16 @@ export async function createSupabaseStore(url, anonKey) {
       if (!paths.length) return 0;
       await sb.storage.from('audio').remove(paths);
       return paths.length;
+    },
+    /** Students asking to continue an unfinished test on another device. */
+    async listRejoinRequests() {
+      const { data, error } = await sb.from('rejoin_requests').select('id, attempt_id, created_at').eq('status', 'pending').order('created_at');
+      if (error) return [];
+      return data || [];
+    },
+    async decideRejoin(id, allow) {
+      const { error } = await sb.rpc('decide_rejoin', { request_id: id, allow });
+      fail(error, allow ? 'Allowing' : 'Refusing');
     },
     async verifyReceipt(receipt) {
       const { data, error } = await sb.rpc('verify_receipt', { receipt });

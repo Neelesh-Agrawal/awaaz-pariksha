@@ -198,6 +198,7 @@ async function onlineBackend(url, key) {
     results: (attemptId, token) => call('student_results', { attempt_id: attemptId, token }),
     verifyReceipt: (receipt) => call('verify_receipt', { receipt }),
     practice: (code) => call('student_practice', { code }),
+    rejoinStatus: (requestId, token) => call('student_rejoin_status', { request_id: requestId, request_token: token }),
     async audio(attemptId, token, clip) {
       const path = `${attemptId}/q${clip.q}-${Date.now()}.${clip.ext}`;
       const { error } = await sb.storage.from('audio').upload(path, clip.blob, { contentType: clip.blob.type || 'audio/webm', upsert: false });

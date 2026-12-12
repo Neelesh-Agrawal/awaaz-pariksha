@@ -44,6 +44,7 @@ export default function StudentHome() {
   const [lang, setLang] = useState(() => { try { return localStorage.getItem(LANG_KEY) === 'hi-IN' ? 'hi-IN' : 'en-IN'; } catch { return 'en-IN'; } });
   const langRef = useRef(lang);
   const run = useRef(0);
+  const waitRun = useRef(0);
   const verifyReceipt = React.useCallback(async (r) => (await getStudentBackend()).verifyReceipt?.(r), []);
   const greeted = useRef(false);
   const saved = loadSession();
@@ -263,7 +264,16 @@ export default function StudentHome() {
   const join = async (t, m, id) => {
     setStep('joining');
     const backend = await getStudentBackend();
-    const s = await backend.start(t.code, m.student_id);
+    let s = await backend.start(t.code, m.student_id);
+    if (s.needs_approval) {
+      // Already started on another device: the teacher must allow the move.
+      setStep('waiting');
+      const line = P().needApproval;
+      if (id != null) await say(line, id);
+      else setSaid(line);
+      s = await waitForTeacher(backend, s, id);
+      if (!s) return undefined;
+    }
     if (s.submitted) {
       saveSession({ code: t.code, title: t.title, studentName: m.name, roll: m.roll, submitted: true, seal: s.seal });
       setStep('code');
@@ -297,6 +307,27 @@ export default function StudentHome() {
       if (!p) return setSaid('No practice paper has that code. Ask your teacher to open it for practice.');
       startPractice(p);
     });
+  };
+
+  const waitForTeacher = async (backend, req, id) => {
+    const mine = ++waitRun.current;
+    for (let i = 0; i < 150; i++) { // about 10 minutes
+      await new Promise((r) => setTimeout(r, 4000));
+      if (mine !== waitRun.current) return null;
+      const r = await backend.rejoinStatus(req.request_id, req.request_token).catch(() => ({ pending: true }));
+      if (r.pending) continue;
+      if (r.refused) {
+        setStep('code');
+        const line = P().refused;
+        if (id != null && id === run.current) await say(line, id).catch(() => {});
+        else setSaid(line);
+        return null;
+      }
+      return r;
+    }
+    setStep('code');
+    setSaid(P().askHelp);
+    return null;
   };
 
   // ── clicks and typing ──
@@ -474,6 +505,13 @@ export default function StudentHome() {
               )}
 
               {step === 'joining' && <p className="s-label">Opening your test…</p>}
+              {step === 'waiting' && (
+                <div className="s-waiting" role="status">
+                  <p className="s-label">Waiting for your teacher</p>
+                  <p className="s-help">You already started this test on another device. Your teacher needs to allow it before you continue here. This page will open the test by itself.</p>
+                  <button type="button" className="ui-linkbtn" onClick={() => { waitRun.current++; restart(); }}>Cancel</button>
+                </div>
+              )}
             </section>
 
             <aside className="s-side">

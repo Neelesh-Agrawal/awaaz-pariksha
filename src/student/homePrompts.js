@@ -32,6 +32,8 @@ export const HOME_PROMPTS = {
     noResults: 'You have no results yet. Marks are read here after your teacher checks and publishes them.',
     sayNext: 'Say take test or practice.',
     switched: 'English.',
+    needApproval: 'You already started this test on another device. Please ask your teacher to allow you to continue here. Wait here.',
+    refused: 'Your teacher did not allow this. Please continue on your first device, or ask your teacher.',
   },
   'hi-IN': {
     welcome: 'आवाज़ परीक्षा में आपका स्वागत है। बोलिए: टेस्ट, अभ्यास, या मेरा रिज़ल्ट। या 1, 2 या 3 दबाइए। अंग्रेज़ी के लिए English बोलिए।',
@@ -61,6 +63,8 @@ export const HOME_PROMPTS = {
     noResults: 'अभी कोई रिज़ल्ट नहीं है। टीचर के जाँचने के बाद अंक यहाँ सुनाए जाएँगे।',
     sayNext: 'टेस्ट या अभ्यास बोलिए।',
     switched: 'हिंदी।',
+    needApproval: 'आपने यह टेस्ट दूसरे डिवाइस पर शुरू किया है। कृपया टीचर से कहिए कि आपको यहाँ जारी रखने दें। यहीं रुकिए।',
+    refused: 'टीचर ने इसकी अनुमति नहीं दी। कृपया पहले डिवाइस पर जारी रखिए, या टीचर से पूछिए।',
   },
 };
 

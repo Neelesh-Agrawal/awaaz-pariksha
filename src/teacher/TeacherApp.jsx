@@ -114,9 +114,10 @@ export default function TeacherApp() {
       students[c.id] = await store.listStudents(c.id);
       counts[c.id] = students[c.id].length;
     }));
+    const rejoins = store.listRejoinRequests ? await store.listRejoinRequests() : [];
     const done = attempts.filter((a) => a.submitted_at).map((a) => a.id);
     const marks = done.length && store.listMarks ? await store.listMarks(done) : [];
-    setData({ classes, tests, attempts, counts, students, marks, loaded: true });
+    setData({ classes, tests, attempts, counts, students, marks, rejoins, loaded: true });
   }, [store, me]);
 
   useEffect(() => {
@@ -131,6 +132,14 @@ export default function TeacherApp() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { reload().catch((e) => say(e.message)); }, [reload, route, say]);
+  // Results and Analytics stay live: new submissions appear without a reload.
+  useEffect(() => {
+    if (!['results', 'analytics'].includes(tabOf(route)) && !data.rejoins?.length) return undefined;
+    const timer = setInterval(() => {
+      if (!document.hidden) reload().catch(() => {});
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [route, reload, data.rejoins?.length]);
   // Recordings older than 30 days are deleted when the school's dashboard opens.
   useEffect(() => {
     if (store && me && store.cleanupAudio) store.cleanupAudio().catch(() => {});
@@ -258,6 +267,7 @@ export default function TeacherApp() {
       <TabBar tabs={tabs} current={tab} label="Teacher" aside={<MicButton state={voice} onClick={onMic} />} />
       <main className="ui-main">
         <p className="t-status" role="status" aria-live="polite">{status}</p>
+        <RejoinRequests store={store} data={data} say={say} reload={reload} />
         {page}
       </main>
       <StatusBar
@@ -278,6 +288,48 @@ export default function TeacherApp() {
         onClose={voice === 'off' ? () => setDock({ said: '', heard: '' }) : undefined}
       />
     </div>
+  );
+}
+
+
+/** "Riya wants to continue on another device": the teacher allows or refuses. */
+function RejoinRequests({ store, data, say, reload }) {
+  const list = data.rejoins || [];
+  if (!list.length) return null;
+  const who = (r) => {
+    const a = data.attempts.find((x) => x.id === r.attempt_id);
+    const t = a && data.tests.find((x) => x.id === a.test_id);
+    const s = a && t && (data.students[t.class_id] || []).find((x) => x.id === a.student_id);
+    return { name: s?.name || 'A student', roll: s?.roll, test: t?.title || 'a test' };
+  };
+  const decide = async (r, allow) => {
+    try {
+      await store.decideRejoin(r.id, allow);
+      say(allow ? `${who(r).name} can continue on the new device. The old device stops saving.` : `Refused. ${who(r).name} stays on the first device.`);
+      reload();
+    } catch (e) {
+      say(e.message);
+    }
+  };
+  return (
+    <section className="ui-sheet t-rejoin" aria-label="Rejoin requests" role="alert">
+      <p className="ui-section-title">Asking to continue on another device</p>
+      <ul>
+        {list.map((r) => {
+          const w = who(r);
+          return (
+            <li key={r.id}>
+              <span><strong>{w.name}</strong>{w.roll ? ` · Roll ${w.roll}` : ''} · {w.test} · {when(r.created_at)}</span>
+              <span className="t-row">
+                <button type="button" className="btn primary t-small" onClick={() => decide(r, true)}>Allow</button>
+                <button type="button" className="btn t-small" onClick={() => decide(r, false)}>Refuse</button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted small">Allow only if you can see it is the same student, for example after their laptop broke.</p>
+    </section>
   );
 }
 
@@ -515,7 +567,7 @@ function ResultsTab({ data }) {
   const shown = tests.filter((t) => t.status === 'published' || attempts.some((a) => a.test_id === t.id));
   return (
     <>
-      <PageHead title="Results" sub="Who has joined and submitted each test. Every submission is sealed: the seal code proves the answers were not changed afterwards." />
+      <PageHead title="Results" sub="Who has joined and submitted each test. Every submission is sealed: the seal code proves the answers were not changed afterwards." actions={<span className="ui-pill live">Live</span>} />
       <section className="ui-sheet" aria-label="Tests with results">
         {shown.length ? (
           <ul className="ui-rows">
@@ -665,7 +717,7 @@ function ResultsDetail({ store, id, data, say, reload }) {
     <>
       <a className="ui-back" href="/teacher/results">← All results</a>
       <PageHead
-        eyebrow="Results"
+        eyebrow="Results · live"
         title={t.title}
         sub={`${className(data.classes.find((c) => c.id === t.class_id))} · code ${spacedCode(t.code)} · out of ${max}`}
         actions={
@@ -1278,7 +1330,17 @@ function ClassPage({ store, id, say, reload }) {
   const [cls, setCls] = useState(null);
   const [students, setStudents] = useState([]);
   const [text, setText] = useState('');
+  const [one, setOne] = useState({ roll: '', name: '' });
   const parsed = useMemo(() => parseClassList(text), [text]);
+  const act1 = async (fn) => {
+    try {
+      await fn();
+      await load();
+      reload?.();
+    } catch (e) {
+      say(e.message);
+    }
+  };
   const load = useCallback(async () => {
     setCls((await store.listClasses()).find((c) => c.id === id) || false);
     setStudents(await store.listStudents(id));
@@ -1294,13 +1356,38 @@ function ClassPage({ store, id, say, reload }) {
       <PageHead eyebrow="Class" title={<span id="class-h">{className(cls)}</span>} sub={`${students.length} ${students.length === 1 ? 'student' : 'students'}`} />
       {students.length ? (
         <table className="t-table narrow">
-          <thead><tr><th>Roll</th><th>Name</th></tr></thead>
-          <tbody>{students.map((s) => <tr key={s.id}><td>{s.roll}</td><td>{s.name}</td></tr>)}</tbody>
+          <thead><tr><th>Roll</th><th>Name</th><th><span className="sr-only">Remove</span></th></tr></thead>
+          <tbody>
+            {students.map((s) => (
+              <tr key={s.id}>
+                <td>{s.roll}</td>
+                <td>{s.name}</td>
+                <td>
+                  <button type="button" className="btn quiet t-small" aria-label={`Remove ${s.name}`}
+                    onClick={() => { if (window.confirm(`Remove ${s.name} (roll ${s.roll}) from ${className(cls)}?`)) act1(async () => { await store.removeStudent(s.id, s.name); say(`Removed ${s.name}.`); }); }}>
+                    Remove
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
         </table>
       ) : (
         <p className="muted">No students yet.</p>
       )}
-      <h2>{students.length ? 'Replace the class list' : 'Paste the class list'}</h2>
+      <form
+        className="t-row t-addone"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!one.roll.trim() || !one.name.trim()) return say('Give a roll number and a name.');
+          act1(async () => { const st = await store.addStudent(id, one); setOne({ roll: '', name: '' }); say(`Added ${st.name}, roll ${st.roll}.`); });
+        }}
+      >
+        <label className="field"><span>Roll</span><input value={one.roll} onChange={(e) => setOne({ ...one, roll: e.target.value })} size={5} placeholder="17" /></label>
+        <label className="field grow"><span>Name</span><input value={one.name} onChange={(e) => setOne({ ...one, name: e.target.value })} placeholder="Student's full name" /></label>
+        <button className="btn">Add one student</button>
+      </form>
+      <h2>{students.length ? 'Update the whole list' : 'Paste the class list'}</h2>
       <p className="muted">One student per line: roll number, then name. For example: <code>14, Riya Sharma</code>. Copy straight from a spreadsheet.</p>
       <label className="field">
         <span>Class list</span>
@@ -1319,7 +1406,7 @@ function ClassPage({ store, id, say, reload }) {
           className="btn primary"
           disabled={!parsed.rows.length || parsed.problems.length > 0}
           onClick={async () => {
-            if (students.length && !window.confirm(`Replace the ${students.length} students in ${className(cls)}?`)) return;
+            if (students.length && !window.confirm(`Update ${className(cls)} to match this list? Students with the same roll number keep their records; rolls not in the list are removed.`)) return;
             try {
               await store.replaceStudents(id, parsed.rows);
               setText('');
