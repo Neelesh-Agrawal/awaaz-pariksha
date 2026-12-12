@@ -149,3 +149,10 @@
 .t-doubt-note { font-size: .92rem; color: var(--amber); padding: 8px 12px; border-radius: 8px; background: var(--amber-bg); border: 1px solid color-mix(in srgb, var(--amber) 25%, transparent); }
 .t-doubt-note q { quotes: '“' '”'; font-weight: 700; }
 .t-practice { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--green) 40%, transparent); font-weight: 700; color: var(--ink); } .t-practice input { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--brand); }
+.t-concepts { margin-top: 18px; }
+.t-concepts h3, .t-help h3, .t-aicheck h3 { font-size: 1rem; margin-bottom: 8px; }
+.t-two { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; margin-top: 18px; }
+.t-aicheck { padding: 14px 16px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--line); align-self: start; }
+.t-aicheck-num { font-size: 1.05rem; }
+.t-aicheck-num strong { font-family: var(--serif); font-size: 1.6rem; }
+@media (max-width: 760px) { .t-two { grid-template-columns: 1fr; } }

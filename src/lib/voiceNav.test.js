@@ -68,3 +68,20 @@ describe('demo mode', () => {
     expect(isDemo(s)).toBe(false);
   });
 });
+
+describe('marking by voice', () => {
+  it('understands marks, approvals and moving between students', () => {
+    expect(teacherCommand('approve all')).toEqual({ type: 'approveAll' });
+    expect(teacherCommand('give question 2 three marks')).toEqual({ type: 'setMark', q: 2, marks: 3 });
+    expect(teacherCommand('change question 2 to 3 marks')).toEqual({ type: 'setMark', q: 2, marks: 3 });
+    expect(teacherCommand('question 4 two and a half marks')).toEqual({ type: 'setMark', q: 4, marks: 2.5 });
+    expect(teacherCommand('give 4 marks to question 1')).toEqual({ type: 'setMark', q: 1, marks: 4 });
+    expect(teacherCommand('accept question one')).toEqual({ type: 'acceptMark', q: 1 });
+    expect(teacherCommand('read the answer to question 3')).toEqual({ type: 'readAnswer', q: 3 });
+    expect(teacherCommand('play question 2')).toEqual({ type: 'playAnswer', q: 2 });
+    expect(teacherCommand('next student')).toEqual({ type: 'nextStudent' });
+    expect(teacherCommand('publish the results')).toEqual({ type: 'publishResults' });
+    expect(teacherCommand('suggest marks')).toEqual({ type: 'suggestMarks' });
+    expect(teacherCommand('publish this test')).toEqual({ type: 'publish' });
+  });
+});

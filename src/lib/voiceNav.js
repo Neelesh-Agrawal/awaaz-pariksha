@@ -1,3 +1,5 @@
+import { parseNumber } from './commandParser.js';
+
 // Spoken navigation for the two dashboards. Plain rules, no AI: what was heard becomes one
 // small action, or null ("Sorry, say help to hear what you can say").
 
@@ -46,6 +48,8 @@ function nameHit(title, said) {
 export function teacherCommand(text, ctx = {}) {
   const t = clean(text);
   if (!t) return null;
+  const mark = markCommand(t);
+  if (mark) return mark;
   if (/\b(help|what can i say|commands)\b/.test(t)) return { type: 'help' };
   if (/\b(sign|log) ?out\b/.test(t)) return { type: 'signout' };
   if (/\bstudent (app|side|view|screen)\b/.test(t)) return { type: 'student' };
@@ -80,5 +84,40 @@ export function teacherCommand(text, ctx = {}) {
   return null;
 }
 
+// ── marking by voice (on a student's review page) ──
+const num = (w) => {
+  if (w == null) return null;
+  const half = /\b(and a half|point five|\.5|साढ़े)\b/.test(w);
+  const m = String(w).match(/\d+(?:\.\d+)?/);
+  if (m) return Number(m[0]);
+  const n = parseNumber(String(w).split(' ')[0]);
+  return n == null ? null : n + (half ? 0.5 : 0);
+};
+const Q = '(?:question|q|sawal|सवाल|प्रश्न)\\s*(?:number\\s*)?([a-z0-9]+)';
+const MARKS = '([a-z0-9.]+(?:\\s+and a half)?)\\s*(?:marks?|points?|अंक|नंबर)';
+export function markCommand(t) {
+  if (/\bapprove (all|everything|all (the )?(suggested )?marks)\b|\baccept all\b/.test(t)) return { type: 'approveAll' };
+  if (/\b(next|agla) (student|child|bachcha)\b|^next$/.test(t)) return { type: 'nextStudent' };
+  if (/\b(previous|pichla|last) (student|child)\b/.test(t)) return { type: 'prevStudent' };
+  if (/\b(publish|release) (the )?(results?|marks)\b/.test(t)) return { type: 'publishResults' };
+  if (/\b(suggest|get) (the )?marks\b|\bmark (it|this|with ai)\b/.test(t)) return { type: 'suggestMarks' };
+  let m = t.match(new RegExp(`\\b(?:accept|approve|ok|okay)\\s+${Q}`));
+  if (m && num(m[1]) != null) return { type: 'acceptMark', q: num(m[1]) };
+  m = t.match(new RegExp(`\\b(?:play|listen to)\\s+(?:the\\s+)?(?:answer to\\s+|recording (?:of|for)\\s+)?${Q}`));
+  if (m && num(m[1]) != null) return { type: 'playAnswer', q: num(m[1]) };
+  m = t.match(new RegExp(`\\bread\\s+(?:the\\s+)?(?:answer\\s+(?:to|for|of)\\s+)?${Q}`));
+  if (m && num(m[1]) != null) return { type: 'readAnswer', q: num(m[1]) };
+  // "give question 2 three marks", "question 2 three marks", "change question 2 to 3 marks", "question 2: 3 and a half marks"
+  m = t.match(new RegExp(`${Q}\\s*(?:to|gets?|is|should be|=)?\\s*${MARKS}`)) ||
+    t.match(new RegExp(`\\b(?:give|mark|set)\\s+${MARKS}\\s+(?:to|for)\\s+${Q}`));
+  if (m) {
+    const swapped = /^(?:give|mark|set)/.test(m[0]) && !/^(?:give|mark|set)\s+(?:question|q|sawal|सवाल|प्रश्न)/.test(m[0]);
+    const q = num(swapped ? m[2] : m[1]);
+    const marks = num(swapped ? m[1] : m[2]);
+    if (q != null && marks != null) return { type: 'setMark', q, marks };
+  }
+  return null;
+}
+
 export const TEACHER_VOICE_HELP =
-  'You can say: open classes, open tests, results, or analytics. Open class 8 B. Open the photosynthesis test. New test. Publish this test. How did the class do. Sign out.';
+  'You can say: open classes, open tests, results, or analytics. Open class 8 B. Open the photosynthesis test. New test. Publish this test. How did the class do. When marking: suggest marks, read question 2, play question 2, give question 2 three marks, accept question 1, approve all, next student, publish results.';

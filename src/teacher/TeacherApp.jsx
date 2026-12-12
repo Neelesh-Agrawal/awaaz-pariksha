@@ -53,7 +53,7 @@ const tabOf = (route) => {
 };
 
 /** One line per published test, for "how did the class do". */
-export function summarise({ tests, classes, attempts, counts, marks = [] }) {
+export function summarise({ tests, classes, attempts, counts, marks = [], students = {} }) {
   const live = tests.filter((t) => t.status === 'published');
   if (!live.length) return 'No published tests yet.';
   return live
@@ -63,13 +63,14 @@ export function summarise({ tests, classes, attempts, counts, marks = [] }) {
       const size = counts[t.class_id] ?? 0;
       const cls = classes.find((c) => c.id === t.class_id);
       const writing = mine.length - done;
-      const ins = testInsights(t, attempts, marks);
+      const ins = testInsights(t, attempts, marks, students);
       let line = `${t.title}${cls ? `, ${className(cls)}` : ''}: ${done} of ${size} submitted${writing ? `, ${writing} still writing` : ''}.`;
       if (ins.marked) {
         line += ` Average ${fmt(ins.avg)} out of ${ins.max}.`;
         const weak = [...ins.perQ].filter((q) => q.pct != null).sort((a, b) => a.pct - b.pct)[0];
         if (weak && weak.pct < 70) line += ` Weakest: question ${weak.n}, ${weak.pct} percent.`;
         if (ins.topMissed[0]) line += ` Most missed point: ${ins.topMissed[0].point}.`;
+        if (ins.needHelp.length) line += ` ${ins.needHelp.length} ${ins.needHelp.length === 1 ? 'student needs' : 'students need'} help: ${ins.needHelp.slice(0, 3).map((x) => x.student?.name).filter(Boolean).join(', ')}.`;
       }
       return line;
     })
@@ -81,7 +82,7 @@ export default function TeacherApp() {
   const [session, setSession] = useState(undefined);
   const [me, setMe] = useState(null);
   const [note, setNote] = useState({ msg: '', at: 0 });
-  const [data, setData] = useState({ classes: [], tests: [], attempts: [], counts: {}, marks: [], loaded: false });
+  const [data, setData] = useState({ classes: [], tests: [], attempts: [], counts: {}, students: {}, marks: [], loaded: false });
   const [voice, setVoice] = useState('off');
   const [dock, setDock] = useState({ said: '', heard: '' });
   const say = useCallback((msg) => setNote({ msg, at: Date.now() }), []);
@@ -108,10 +109,14 @@ export default function TeacherApp() {
     const classes = await store.listClasses();
     const [tests, attempts] = await Promise.all([store.listTests(), store.listAttempts ? store.listAttempts() : []]);
     const counts = {};
-    await Promise.all(classes.map(async (c) => { counts[c.id] = (await store.listStudents(c.id)).length; }));
+    const students = {};
+    await Promise.all(classes.map(async (c) => {
+      students[c.id] = await store.listStudents(c.id);
+      counts[c.id] = students[c.id].length;
+    }));
     const done = attempts.filter((a) => a.submitted_at).map((a) => a.id);
     const marks = done.length && store.listMarks ? await store.listMarks(done) : [];
-    setData({ classes, tests, attempts, counts, marks, loaded: true });
+    setData({ classes, tests, attempts, counts, students, marks, loaded: true });
   }, [store, me]);
 
   useEffect(() => {
@@ -171,6 +176,13 @@ export default function TeacherApp() {
       if (!/^\/test\//.test(route)) return talk('Open a test first, then say publish.', id);
       window.dispatchEvent(new CustomEvent('awaaz:teacher', { detail: cmd.type }));
       return talk(cmd.type === 'publish' ? 'Publishing. Check the questions shown, then confirm.' : 'Unpublishing.', id);
+    }
+    if (['approveAll', 'setMark', 'acceptMark', 'readAnswer', 'playAnswer', 'nextStudent', 'prevStudent', 'publishResults', 'suggestMarks'].includes(cmd.type)) {
+      // The open page acts and answers back. If no page can, say where to go.
+      const detail = { ...cmd, handled: false, done: (msg) => talk(msg, id) };
+      window.dispatchEvent(new CustomEvent('awaaz:mark', { detail }));
+      if (!detail.handled) return talk(cmd.type === 'publishResults' || cmd.type === 'suggestMarks' ? 'Open a test in Results first.' : "Open a student's answers in Results first.", id);
+      return undefined;
     }
     if (cmd.type === 'student') {
       navigate('/student');
@@ -540,6 +552,21 @@ function ResultsTab({ data }) {
 
 // ───────────────────────────── Results: one test, then one student's answers ─────────────────────────────
 
+/** Voice marking commands from the Voice button, for the page that can act on them. */
+function useMarkCommands(ref) {
+  useEffect(() => {
+    const on = (e) => {
+      const d = e.detail;
+      const r = ref.current?.(d);
+      if (r === false || r === undefined) return;
+      d.handled = true;
+      Promise.resolve(r).then((msg) => msg && d.done(msg)).catch((err) => d.done(err.message));
+    };
+    window.addEventListener('awaaz:mark', on);
+    return () => window.removeEventListener('awaaz:mark', on);
+  }, []);
+}
+
 const markState = (rows, qCount) => {
   if (!rows.length) return 'none';
   if (settledRows(rows, qCount)) return 'done';
@@ -566,6 +593,8 @@ async function suggestMarks(store, test, attemptId) {
 }
 
 function ResultsDetail({ store, id, data, say, reload }) {
+  const markRef = useRef(null);
+  useMarkCommands(markRef);
   const [students, setStudents] = useState(null);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
@@ -608,6 +637,18 @@ function ResultsDetail({ store, id, data, say, reload }) {
       setBusy('');
       reload();
     }
+  };
+  markRef.current = (d) => {
+    if (d.type === 'suggestMarks') {
+      if (!unmarked.length) return 'Every submission already has suggested marks.';
+      return suggestAll().then(() => `Suggested marks for ${unmarked.length} ${unmarked.length === 1 ? 'student' : 'students'}. Open each one to check.`);
+    }
+    if (d.type === 'publishResults') {
+      if (published) return 'Results are already published.';
+      if (!allSettled) return 'Approve every mark first. Then say publish results.';
+      return publish(true).then(() => 'Results published.');
+    }
+    return false;
   };
   const publish = async (on) => {
     if (on && !window.confirm(`Publish results for ${t.title}? Each student hears their own marks and feedback in My results.`)) return;
@@ -737,7 +778,7 @@ function AnswerText({ text, quotes, doubts = [] }) {
 }
 
 /** The student's own voice for one question: each clip, checked against its sealed hash. */
-function Recordings({ store, clips }) {
+function Recordings({ store, clips, q }) {
   const [loaded, setLoaded] = useState({});
   const players = useRef({});
   const paths = [...new Set(clips.map((c) => c.path))];
@@ -767,6 +808,16 @@ function Recordings({ store, clips }) {
       urls.forEach((u) => URL.revokeObjectURL(u));
     };
   }, [store, paths.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const on = (e) => {
+      if (e.detail?.q !== q) return;
+      const el = players.current[paths[0]];
+      el?.scrollIntoView({ block: 'center' });
+      el?.play().catch(() => {});
+    };
+    window.addEventListener('awaaz:play', on);
+    return () => window.removeEventListener('awaaz:play', on);
+  }, [q, paths.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!paths.length) return null;
   const playAt = (path, ms) => {
     const el = players.current[path];
@@ -813,6 +864,8 @@ function Recordings({ store, clips }) {
 }
 
 function MarkReview({ store, testId, attemptId, data, say, reload }) {
+  const markRef = useRef(null);
+  useMarkCommands(markRef);
   const [sub, setSub] = useState(undefined);
   const [student, setStudent] = useState(null);
   const [events, setEvents] = useState([]);
@@ -867,6 +920,43 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
     await store.setMark(attemptId, n, patch, Number(questions[n - 1]?.marks) || 0);
     setDraft((d) => ({ ...d, [n]: undefined }));
   });
+  markRef.current = (d) => {
+    const n = d.q;
+    const q = n ? questions[n - 1] : null;
+    if (n && !q) return `There is no question ${n}.`;
+    if (d.type === 'approveAll') return run('all', async () => store.approveAllMarks(attemptId)).then(() => 'All suggested marks approved.');
+    if (d.type === 'suggestMarks') return suggest().then(() => 'Marks suggested. Check each one.');
+    if (d.type === 'nextStudent' || d.type === 'prevStudent') {
+      const to = d.type === 'nextStudent' ? next : prev;
+      if (!to) return d.type === 'nextStudent' ? 'This is the last student.' : 'This is the first student.';
+      navigate(`/teacher/results/${testId}/${to.id}`);
+      return d.type === 'nextStudent' ? 'Next student.' : 'Previous student.';
+    }
+    if (d.type === 'setMark') {
+      const max = Number(q.marks) || 0;
+      if (d.marks > max) return `Question ${n} is out of ${max}.`;
+      return setMark(n, { teacher_marks: d.marks }).then(() => `Question ${n}: ${d.marks} out of ${max}. Saved.`);
+    }
+    if (d.type === 'acceptMark') {
+      const r = rowOf(n);
+      if (r?.ai_marks == null) return `There is no suggested mark for question ${n}. Say, give question ${n}, and the marks.`;
+      return setMark(n, { teacher_marks: Number(r.ai_marks) }).then(() => `Question ${n}: accepted, ${r.ai_marks} out of ${q.marks}.`);
+    }
+    if (d.type === 'readAnswer') {
+      if (q.type === 'mcq') {
+        const c = choices[n - 1];
+        return c?.sel == null ? `Question ${n}: no option chosen.` : `Question ${n}: the student chose ${OPTION_LETTERS[c.sel]}, ${q.options[c.sel]}.`;
+      }
+      return answers[n - 1] ? `Question ${n}. ${answers[n - 1]}` : `Question ${n}: no answer.`;
+    }
+    if (d.type === 'playAnswer') {
+      const has = clips.some((c) => c.question_no === n);
+      if (!has) return `There is no recording for question ${n}.`;
+      window.dispatchEvent(new CustomEvent('awaaz:play', { detail: { q: n } }));
+      return '';
+    }
+    return false;
+  };
 
   return (
     <>
@@ -932,7 +1022,7 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
               ) : (
                 <AnswerText text={answers[i]} quotes={(det.points || []).map((p) => p.evidence).filter(Boolean)} doubts={(sub?.doubts || []).filter((d) => d.q === n)} />
               )}
-              <Recordings store={store} clips={clips.filter((c) => c.question_no === n)} />
+              <Recordings store={store} q={n} clips={clips.filter((c) => c.question_no === n)} />
 
               {(det.points || []).length > 0 && (
                 <table className="t-table t-points">
@@ -987,7 +1077,8 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
 // ───────────────────────────── Analytics tab ─────────────────────────────
 
 /** Per test: average per question, and the marking points most often missed. */
-function testInsights(test, attempts, marks) {
+const maxOf = (qs) => qs.reduce((s0, q) => s0 + (Number(q.marks) || 0), 0);
+function testInsights(test, attempts, marks, studentsByClass) {
   const subs = attempts.filter((a) => a.test_id === test.id && a.submitted_at);
   const qs = test.questions || [];
   const rowsOf = (aid) => marks.filter((m) => m.attempt_id === aid);
@@ -1010,10 +1101,44 @@ function testInsights(test, attempts, marks) {
       }
     }
   }
+  // By concept (from each question's "concept tested").
+  const concepts = new Map();
+  perQ.forEach((q) => {
+    if (q.avg == null) return;
+    const key = q.concept || `Question ${q.n}`;
+    const c = concepts.get(key) || { concept: key, got: 0, max: 0, qs: [] };
+    c.got += q.avg;
+    c.max += q.max;
+    c.qs.push(q.n);
+    concepts.set(key, c);
+  });
+  const byConcept = [...concepts.values()].map((c) => ({ ...c, pct: c.max ? Math.round((c.got / c.max) * 100) : 0 })).sort((a, b) => a.pct - b.pct);
+  // Students who need help: marked, under half marks; with their weakest question.
+  const roster = Object.fromEntries((studentsByClass?.[test.class_id] || []).map((x) => [x.id, x]));
+  const needHelp = marked
+    .map((a) => {
+      const rows = rowsOf(a.id);
+      const total = totalOf(rows);
+      const weakest = rows
+        .map((r) => ({ n: r.question_no, pct: (Number(qs[r.question_no - 1]?.marks) || 0) ? (Number(r.teacher_marks ?? r.ai_marks) || 0) / Number(qs[r.question_no - 1].marks) : 1 }))
+        .sort((x, y) => x.pct - y.pct)[0];
+      return { a, student: roster[a.student_id], total, pct: maxOf(qs) ? Math.round((total / maxOf(qs)) * 100) : 0, weakest: weakest ? qs[weakest.n - 1]?.concept || `Question ${weakest.n}` : '' };
+    })
+    .filter((x) => x.pct < 50)
+    .sort((x, y) => x.pct - y.pct);
+  // How often the teacher changed the AI's suggestion.
+  const settledRowsAll = marked.flatMap((a) => rowsOf(a.id)).filter((r) => r.ai_marks != null && r.teacher_marks != null);
+  const changed = settledRowsAll.filter((r) => Number(r.teacher_marks) !== Number(r.ai_marks));
+  const aiCheck = {
+    total: settledRowsAll.length,
+    changed: changed.length,
+    up: changed.filter((r) => Number(r.teacher_marks) > Number(r.ai_marks)).length,
+    down: changed.filter((r) => Number(r.teacher_marks) < Number(r.ai_marks)).length,
+  };
   const topMissed = [...missed.values()].filter((m) => m.missed).sort((x, y) => y.missed / y.seen - x.missed / x.seen || y.missed - x.missed).slice(0, 4);
   const max = qs.reduce((s, q) => s + (Number(q.marks) || 0), 0);
   const avg = marked.length ? marked.reduce((s, a) => s + totalOf(rowsOf(a.id)), 0) / marked.length : null;
-  return { subs: subs.length, marked: marked.length, perQ, topMissed, avg, max };
+  return { subs: subs.length, marked: marked.length, perQ, topMissed, avg, max, byConcept, needHelp, aiCheck };
 }
 
 function AnalyticsTab({ data, published, submitted }) {
@@ -1028,7 +1153,7 @@ function AnalyticsTab({ data, published, submitted }) {
     : null;
   const withMarks = live.filter((t) => testInsights(t, attempts, marks).marked > 0);
   const chosen = live.find((t) => t.id === pick) || withMarks[0] || live[0];
-  const ins = chosen ? testInsights(chosen, attempts, marks) : null;
+  const ins = chosen ? testInsights(chosen, attempts, marks, data.students) : null;
   return (
     <>
       <PageHead title="Analytics" sub="How your classes are doing, and what to teach again." />
@@ -1084,6 +1209,20 @@ function AnalyticsTab({ data, published, submitted }) {
                   </li>
                 ))}
               </ul>
+              {ins.byConcept.length > 1 && (
+                <div className="t-concepts">
+                  <h3>By concept</h3>
+                  <ul className="t-bars">
+                    {ins.byConcept.map((c) => (
+                      <li key={c.concept}>
+                        <span className="t-bars-label">{c.concept} <span className="muted">· Q{c.qs.join(', Q')}</span></span>
+                        <span className={`ui-bar ${c.pct < 50 ? 'weak' : 'good'}`} aria-hidden="true"><span style={{ width: `${c.pct}%` }} /></span>
+                        <span className="t-bars-num">{c.pct}%</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {ins.topMissed.length > 0 && (
                 <div className="t-missed">
                   <h3>Teach again: most missed marking points</h3>
@@ -1094,6 +1233,35 @@ function AnalyticsTab({ data, published, submitted }) {
                   </ul>
                 </div>
               )}
+              <div className="t-two">
+                <div className="t-help">
+                  <h3>Students who need help</h3>
+                  {ins.needHelp.length ? (
+                    <ul className="ui-rows">
+                      {ins.needHelp.map((x) => (
+                        <li key={x.a.id}>
+                          <a className="ui-row" href={`/teacher/results/${chosen.id}/${x.a.id}`}>
+                            <span className="ui-row-main">
+                              <span className="ui-row-title">{x.student?.name || 'Student'}{x.student?.roll ? <span className="muted"> · Roll {x.student.roll}</span> : null}</span>
+                              <span className="ui-row-sub">Weakest: {x.weakest}</span>
+                            </span>
+                            <span className="ui-row-end"><strong>{fmt(x.total)}/{ins.max}</strong> <span className="ui-pill warn plain">{x.pct}%</span></span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="muted">No marked student is under half marks.</p>}
+                </div>
+                <div className="t-aicheck">
+                  <h3>You and the AI</h3>
+                  {ins.aiCheck.total ? (
+                    <>
+                      <p className="t-aicheck-num"><strong>{ins.aiCheck.changed}</strong> of {ins.aiCheck.total} AI marks changed by you ({Math.round((ins.aiCheck.changed / ins.aiCheck.total) * 100)}%)</p>
+                      <p className="muted small">{ins.aiCheck.up} raised, {ins.aiCheck.down} lowered. Every change is logged with the time. If you rarely change a mark, spot-check a few answers by listening.</p>
+                    </>
+                  ) : <p className="muted">No AI-suggested marks settled yet.</p>}
+                </div>
+              </div>
             </>
           ) : (
             <Empty title="No marked answers yet">Approve marks in Results to see averages by question and the points students miss most.</Empty>
