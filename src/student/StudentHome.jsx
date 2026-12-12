@@ -41,6 +41,7 @@ export default function StudentHome() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [practiceIn, setPracticeIn] = useState('');
+  const [chosen, setChosen] = useState(null);
   const [lang, setLang] = useState(() => { try { return localStorage.getItem(LANG_KEY) === 'hi-IN' ? 'hi-IN' : 'en-IN'; } catch { return 'en-IN'; } });
   const langRef = useRef(lang);
   const run = useRef(0);
@@ -236,7 +237,14 @@ export default function StudentHome() {
       const list = await findMe(t, spoken);
       for (const m of list) {
         await say(P().isThatYou(m), id);
-        if (parseYesNo(await hear(id)) === 'yes') return join(t, m, id);
+        if (parseYesNo(await hear(id)) === 'yes') {
+          setChosen(m);
+          setStep('consent');
+          await say(P().consentAsk, id);
+          if (parseYesNo(await hear(id)) === 'yes') return join(t, m, id);
+          setStep('pick');
+          return say(P().noConsent, id);
+        }
       }
       prefix = list.length ? P().sorry : P().notFound;
     }
@@ -283,7 +291,7 @@ export default function StudentHome() {
       return;
     }
     saveSession({ ...s, code: t.code, fetchedAt: Date.now(), studentName: m.name, roll: m.roll });
-    if (id != null) await say(`${P().consent} ${P().welcomeName(m.name.split(' ')[0])}`, id);
+    if (id != null) await say(P().welcomeName(m.name.split(' ')[0]), id);
     navigate('/exam');
   };
 
@@ -449,8 +457,8 @@ export default function StudentHome() {
               <PageHead eyebrow="Take test" title={step === 'code' ? 'Join your test' : test?.title || 'Join your test'} />
               <ol className="s-steps" aria-label="Steps">
                 <li className={step === 'code' ? 'is-now' : 'is-done'}><span>1</span>Test code</li>
-                <li className={step === 'name' || step === 'pick' ? 'is-now' : step === 'joining' ? 'is-done' : ''}><span>2</span>Your name</li>
-                <li className={step === 'joining' ? 'is-now' : ''}><span>3</span>Start</li>
+                <li className={step === 'name' || step === 'pick' ? 'is-now' : ['joining', 'consent', 'waiting'].includes(step) ? 'is-done' : ''}><span>2</span>Your name</li>
+                <li className={step === 'joining' || step === 'consent' || step === 'waiting' ? 'is-now' : ''}><span>3</span>Start</li>
               </ol>
               <h2 id="join-h" className="sr-only">Join your test</h2>
 
@@ -486,16 +494,13 @@ export default function StudentHome() {
                     </div>
                   </form>
                   {step === 'pick' && candidates.length > 0 && (
-                    <p className="s-consent">While you answer, your voice is recorded so your teacher can hear your own words. Recordings are deleted after 30 days.</p>
-                  )}
-                  {step === 'pick' && candidates.length > 0 && (
                     <fieldset className="s-pick">
                       <legend>Is this you?</legend>
                       {candidates.map((m) => (
-                        <button key={m.student_id} type="button" className="s-cand" disabled={busy} onClick={() => act(() => join(test, m))}>
+                        <button key={m.student_id} type="button" className="s-cand" disabled={busy} onClick={() => { quiet(); setChosen(m); setStep('consent'); setSaid(''); }}>
                           <span className="s-roll">Roll {m.roll}</span>
                           <span className="s-cand-name">{m.name}</span>
-                          <span className="s-cand-go">Start test →</span>
+                          <span className="s-cand-go">This is me →</span>
                         </button>
                       ))}
                     </fieldset>
@@ -504,6 +509,21 @@ export default function StudentHome() {
                 </div>
               )}
 
+              {step === 'consent' && chosen && test && (
+                <div className="s-consent-step">
+                  <p className="s-label">Before you start, {chosen.name.split(' ')[0]}</p>
+                  <ul className="s-consent-list">
+                    <li><strong>Your voice is recorded</strong> while you answer, so your teacher can hear your own words. Recordings are deleted after 30 days.</li>
+                    <li><strong>Google Chrome</strong> turns your speech into text. Your words are kept exactly as you say them.</li>
+                    <li><strong>Your answers are kept</strong> {serverMode ? "on your school's server in India" : 'in this browser (demo)'}, with a sealed record of every save.</li>
+                    <li><strong>A computer suggests marks</strong>, and quotes your words. Your teacher decides every mark.</li>
+                  </ul>
+                  <div className="s-inline">
+                    <button type="button" className="btn primary big" disabled={busy} onClick={() => act(() => join(test, chosen))}>I understand, start the test</button>
+                    <button type="button" className="btn big" onClick={() => setStep('pick')}>Go back</button>
+                  </div>
+                </div>
+              )}
               {step === 'joining' && <p className="s-label">Opening your test…</p>}
               {step === 'waiting' && (
                 <div className="s-waiting" role="status">

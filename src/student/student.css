@@ -81,3 +81,5 @@
 .s-receipt-wait { margin-top: 14px; }
 .s-teacher-practice { margin-top: 22px; padding-top: 18px; border-top: 1px dashed var(--line-strong); }
 .s-waiting { padding: 14px 16px; border-radius: 10px; background: var(--amber-bg); border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent); display: grid; gap: 6px; }
+.s-consent-step { display: grid; gap: 12px; padding: 16px 18px; border-radius: 12px; border: 2px solid var(--brand); background: color-mix(in srgb, var(--brand) 4%, var(--paper)); }
+.s-consent-list { margin: 0; padding-left: 20px; display: grid; gap: 8px; }

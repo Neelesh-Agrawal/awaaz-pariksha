@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { Masthead } from '../ui/Shell.jsx';
 import { enterDemo } from '../lib/demoMode.js';
+import { requestPilot } from '../lib/pilot.js';
 import './landing.css';
 
 export default function Landing() {
@@ -36,6 +37,7 @@ export default function Landing() {
               <div className="lp-cta">
                 <button type="button" className="btn primary big" disabled={busy} onClick={() => openDemo('/teacher/tests')}>Open the demo school</button>
                 <a className="btn big" href="/student">Try the student app</a>
+                <a className="btn big" href="#pilot" onClick={(e) => { e.preventDefault(); document.getElementById('pilot')?.scrollIntoView({ behavior: 'smooth' }); }}>Book a pilot</a>
               </div>
               <p className="lp-note">No account needed. The demo saves in your browser only. Use Google Chrome and headphones.</p>
             </div>
@@ -99,6 +101,7 @@ export default function Landing() {
             <a className="btn big" href="/student/practice">Practice paper</a>
           </div>
         </section>
+        <PilotForm />
       </main>
       <footer className="lp-foot">
         <div className="lp-wrap">
@@ -107,5 +110,55 @@ export default function Landing() {
         </div>
       </footer>
     </div>
+  );
+}
+
+function PilotForm() {
+  const empty = { name: '', role: '', school: '', city: '', contact: '', students: '', note: '' };
+  const [f, setF] = useState(empty);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg('');
+    try {
+      await requestPilot(f);
+      setSent(true);
+      setF(empty);
+    } catch (err) {
+      setMsg(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="lp-wrap lp-band lp-pilot" id="pilot" aria-labelledby="pilot-h">
+      <div className="lp-pilot-in">
+        <div>
+          <h2 id="pilot-h">Book a pilot</h2>
+          <p className="lp-pilot-lead">For schools for the blind, inclusive schools and college disability cells. We set up your classes, run a practice test with your students, and measure how much teacher time it saves.</p>
+        </div>
+        {sent ? (
+          <p className="lp-pilot-done" role="status">Thank you. We will get in touch with you soon.</p>
+        ) : (
+          <form className="lp-form" onSubmit={submit}>
+            <label className="field"><span>Your name</span><input required value={f.name} onChange={set('name')} autoComplete="name" /></label>
+            <label className="field"><span>Your role</span><input value={f.role} onChange={set('role')} placeholder="Teacher, principal, special educator…" /></label>
+            <label className="field"><span>School or college</span><input required value={f.school} onChange={set('school')} autoComplete="organization" /></label>
+            <label className="field"><span>City</span><input value={f.city} onChange={set('city')} /></label>
+            <label className="field"><span>Phone or email</span><input required value={f.contact} onChange={set('contact')} /></label>
+            <label className="field"><span>Blind or low-vision students (about)</span><input type="number" min={0} value={f.students} onChange={set('students')} /></label>
+            <label className="field lp-span"><span>Anything we should know (optional)</span><textarea rows={3} value={f.note} onChange={set('note')} /></label>
+            <div className="lp-span lp-form-end">
+              <button className="btn primary big" disabled={busy}>{busy ? 'Sending…' : 'Ask for a pilot'}</button>
+              <p role="alert" className="t-error">{msg}</p>
+            </div>
+          </form>
+        )}
+      </div>
+    </section>
   );
 }

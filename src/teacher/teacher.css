@@ -160,3 +160,4 @@
 .t-rejoin { border-left: 4px solid var(--amber); display: grid; gap: 8px; }
 .t-rejoin ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .t-rejoin li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.t-consent { font-size: .92rem; color: var(--ink-2); padding: 10px 12px; border-radius: 8px; background: var(--paper-2); border: 1px solid var(--line); }

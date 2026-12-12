@@ -432,6 +432,10 @@ function Onboard({ store, onDone }) {
       >
         <label className="field"><span>School name</span><input required value={school} onChange={(e) => setSchool(e.target.value)} /></label>
         <label className="field"><span>Your name</span><input required value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="check t-consent">
+          <input type="checkbox" required />
+          <span>Our school will get consent from each student's parent or guardian before students use Awaaz Pariksha. Students' voices are recorded during tests and deleted after 30 days; answers are stored in India; AI suggests marks and teachers decide.</span>
+        </label>
         <div className="t-row">
           <button className="btn primary big">Continue</button>
           <button type="button" className="btn quiet" onClick={() => { setSchool(DEMO_SCHOOL); setName('Demo Teacher'); }}>Fill in demo names</button>

@@ -51,3 +51,15 @@
   .lp-sheet { transform: none; }
   .lp-hero { padding: 36px 0 44px; }
 }
+
+/* book a pilot */
+.lp-pilot { padding-bottom: 56px; }
+.lp-pilot-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 28px; border-top: 5px solid var(--brand); }
+.lp-pilot-lead { color: var(--ink-2); }
+.lp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.lp-form input, .lp-form textarea { width: 100%; }
+.lp-span { grid-column: 1 / -1; }
+.lp-form-end { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.lp-pilot-done { font-weight: 700; color: var(--green); background: var(--green-bg); padding: 16px 18px; border-radius: 12px; align-self: start; }
+.lp-final .lp-cta a[href='#pilot'] { }
+@media (max-width: 860px) { .lp-pilot-in, .lp-form { grid-template-columns: 1fr; } }
