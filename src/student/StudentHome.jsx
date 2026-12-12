@@ -36,6 +36,7 @@ export default function StudentHome() {
   const [test, setTest] = useState(null);
   const [candidates, setCandidates] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
   const run = useRef(0);
   const greeted = useRef(false);
   const saved = loadSession();
@@ -50,6 +51,23 @@ export default function StudentHome() {
       stopVoice();
     };
   }, []);
+
+  // My results: ask the school server (or this device) for this student's marks.
+  const loadResult = async () => {
+    const s = loadSession();
+    if (!s?.attempt_id || !s?.token) return null;
+    try {
+      const backend = await getStudentBackend();
+      const r = backend.results ? await backend.results(s.attempt_id, s.token) : null;
+      setResult(r);
+      return r;
+    } catch {
+      return null;
+    }
+  };
+  useEffect(() => {
+    if (tab === 'results') loadResult();
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── voice plumbing ──
   const say = async (text, id) => {
@@ -126,9 +144,19 @@ export default function StudentHome() {
 
   const resultsVoice = async (id) => {
     const s = loadSession();
-    const line = s?.submitted
-      ? `You submitted ${s.title}. Your seal code is ${s.seal ? sayDigits8(s.seal) : 'saved'}. Your marks will be read here after your teacher checks them.`
-      : 'You have no results yet. Marks are read here after your teacher checks and publishes them.';
+    const r = await loadResult();
+    let line;
+    if (r?.status === 'published') {
+      const got = r.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0);
+      const max = r.questions.reduce((a, q) => a + (Number(q.max) || 0), 0);
+      line = `${r.title}. You scored ${fmtNum(got)} out of ${fmtNum(max)}. ` +
+        r.questions.map((q) => `Question ${q.question_no}: ${fmtNum(q.marks)} out of ${fmtNum(q.max)}.${q.feedback ? ` ${q.feedback}` : ''}`).join(' ');
+    } else if (s?.submitted || r?.status === 'waiting') {
+      const seal = r?.seal || s?.seal;
+      line = `You submitted ${r?.title || s.title}.${seal ? ` Your seal code is ${sayDigits8(seal)}.` : ''} Your teacher has not published the marks yet.`;
+    } else {
+      line = 'You have no results yet. Marks are read here after your teacher checks and publishes them.';
+    }
     await say(`${line} Say take test or practice.`, id);
     const c = studentChoice(await hear(id));
     if (c && c !== 'results') return choose(c, id);
@@ -440,16 +468,35 @@ export default function StudentHome() {
           <section className="ui-sheet ruled" aria-labelledby="res-h">
             <PageHead eyebrow="My results" title="My results" sub="Marks appear here, and are read aloud, after your teacher checks them." />
             <h2 id="res-h" className="sr-only">My results</h2>
-            {saved?.submitted ? (
+            {result?.status === 'published' ? (
+              <div className="s-result">
+                <div className="s-score">
+                  <span className="s-score-num">{fmtNum(result.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0))}</span>
+                  <span className="s-score-of">out of {fmtNum(result.questions.reduce((a, q) => a + (Number(q.max) || 0), 0))}</span>
+                  <span className="s-score-title">{result.title}</span>
+                  {result.seal && <span className="s-help">Seal {result.seal.slice(0, 4)} {result.seal.slice(4)}</span>}
+                </div>
+                <ol className="s-qmarks">
+                  {result.questions.map((q) => (
+                    <li key={q.question_no}>
+                      <div className="s-qm-head"><span>Question {q.question_no}</span><strong>{fmtNum(q.marks)} / {fmtNum(q.max)}</strong></div>
+                      <p className="s-qm-text">{q.text}</p>
+                      {q.feedback && <p className="s-qm-fb">{q.feedback}</p>}
+                    </li>
+                  ))}
+                </ol>
+                <button type="button" className="btn primary" onClick={() => begin((id) => resultsVoice(id))}>Read my results aloud</button>
+              </div>
+            ) : saved?.submitted || result?.status === 'waiting' ? (
               <ul className="ui-rows">
                 <li>
                   <div className="ui-row">
                     <div className="ui-row-main">
-                      <span className="ui-row-title">{saved.title}</span>
-                      <span className="ui-row-sub">{saved.studentName}{saved.roll ? ` · Roll ${saved.roll}` : ''}</span>
+                      <span className="ui-row-title">{result?.title || saved.title}</span>
+                      <span className="ui-row-sub">{saved?.studentName}{saved?.roll ? ` · Roll ${saved.roll}` : ''}</span>
                     </div>
                     <div className="ui-row-end">
-                      {saved.seal && <span>Seal <strong className="ui-code">{saved.seal.slice(0, 4)} {saved.seal.slice(4)}</strong></span>}
+                      {(result?.seal || saved?.seal) && <span>Seal <strong className="ui-code">{(result?.seal || saved.seal).slice(0, 4)} {(result?.seal || saved.seal).slice(4)}</strong></span>}
                       <span className="ui-pill warn">Waiting for marks</span>
                     </div>
                   </div>
@@ -465,4 +512,5 @@ export default function StudentHome() {
   );
 }
 
+const fmtNum = (n) => (n == null ? '0' : Number.isInteger(Number(n)) ? String(Number(n)) : Number(n).toFixed(1));
 const sayDigits8 = (seal) => `${seal.slice(0, 4).split('').join(' ')}, ${seal.slice(4).split('').join(' ')}`;

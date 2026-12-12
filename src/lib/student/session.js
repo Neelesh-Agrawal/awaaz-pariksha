@@ -3,6 +3,7 @@
 // without Supabase it does the same in this browser, so the one-device demo still works.
 import { createLocalStore } from '../store/local.js';
 import { isDemo } from '../demoMode.js';
+import { studentView } from '../store/marksLogic.js';
 
 const SESSION_KEY = 'awaazPariksha.studentSession.v1';
 const LOCAL_ATTEMPTS = 'awaazPariksha.localAttempts.v1';
@@ -139,6 +140,11 @@ function localBackend(storage = globalThis.localStorage) {
       }
       return { head_hash: a.head_hash, seal: a.head_hash.slice(0, 8).toUpperCase() };
     },
+    async results(attemptId, token) {
+      const { a } = check(attemptId, token);
+      const t = await store.getTest(a.test_id);
+      return studentView(t || {}, a, await store.listMarks([a.id]));
+    },
   };
 }
 
@@ -160,6 +166,7 @@ async function onlineBackend(url, key) {
     event: (attemptId, token, kind, data) => call('student_event', { attempt_id: attemptId, token, kind, data, client_time: new Date().toISOString() }),
     resume: (attemptId, token) => call('student_resume', { attempt_id: attemptId, token }),
     submit: (attemptId, token, data) => call('student_submit', { attempt_id: attemptId, token, data: data || {} }),
+    results: (attemptId, token) => call('student_results', { attempt_id: attemptId, token }),
   };
 }
 

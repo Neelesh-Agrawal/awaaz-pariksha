@@ -5,8 +5,9 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleIntent } from './intent.js';
 import { handlePaper } from './paper.js';
+import { handleMark } from './mark.js';
 
-const API = { '/api/intent': { handle: handleIntent, limit: 10000 }, '/api/paper': { handle: handlePaper, limit: 40000 } };
+const API = { '/api/intent': { handle: handleIntent, limit: 10000 }, '/api/paper': { handle: handlePaper, limit: 40000 }, '/api/mark': { handle: handleMark, limit: 120000 } };
 
 const ROOT = fileURLToPath(new URL('../dist/', import.meta.url));
 const PORT = Number(process.env.PORT) || 80;

@@ -11,6 +11,8 @@ import { validatePaper, normalizePaperInput } from '../../shared/paperAgent.js';
 import { parsePaper } from '../lib/paperParser.js';
 import { fileToText } from '../lib/pdfText.js';
 import { OPTION_LETTERS } from '../data/questions.js';
+import { answerText } from '../lib/sentences.js';
+import { totalOf } from '../../shared/markAgent.js';
 import { teacherCommand, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen } from '../student/voice.js';
@@ -49,7 +51,7 @@ const tabOf = (route) => {
 };
 
 /** One line per published test, for "how did the class do". */
-export function summarise({ tests, classes, attempts, counts }) {
+export function summarise({ tests, classes, attempts, counts, marks = [] }) {
   const live = tests.filter((t) => t.status === 'published');
   if (!live.length) return 'No published tests yet.';
   return live
@@ -59,7 +61,15 @@ export function summarise({ tests, classes, attempts, counts }) {
       const size = counts[t.class_id] ?? 0;
       const cls = classes.find((c) => c.id === t.class_id);
       const writing = mine.length - done;
-      return `${t.title}${cls ? `, ${className(cls)}` : ''}: ${done} of ${size} submitted${writing ? `, ${writing} still writing` : ''}.`;
+      const ins = testInsights(t, attempts, marks);
+      let line = `${t.title}${cls ? `, ${className(cls)}` : ''}: ${done} of ${size} submitted${writing ? `, ${writing} still writing` : ''}.`;
+      if (ins.marked) {
+        line += ` Average ${fmt(ins.avg)} out of ${ins.max}.`;
+        const weak = [...ins.perQ].filter((q) => q.pct != null).sort((a, b) => a.pct - b.pct)[0];
+        if (weak && weak.pct < 70) line += ` Weakest: question ${weak.n}, ${weak.pct} percent.`;
+        if (ins.topMissed[0]) line += ` Most missed point: ${ins.topMissed[0].point}.`;
+      }
+      return line;
     })
     .join(' ');
 }
@@ -69,7 +79,7 @@ export default function TeacherApp() {
   const [session, setSession] = useState(undefined);
   const [me, setMe] = useState(null);
   const [note, setNote] = useState({ msg: '', at: 0 });
-  const [data, setData] = useState({ classes: [], tests: [], attempts: [], counts: {}, loaded: false });
+  const [data, setData] = useState({ classes: [], tests: [], attempts: [], counts: {}, marks: [], loaded: false });
   const [voice, setVoice] = useState('off');
   const [dock, setDock] = useState({ said: '', heard: '' });
   const say = useCallback((msg) => setNote({ msg, at: Date.now() }), []);
@@ -95,7 +105,9 @@ export default function TeacherApp() {
     const [tests, attempts] = await Promise.all([store.listTests(), store.listAttempts ? store.listAttempts() : []]);
     const counts = {};
     await Promise.all(classes.map(async (c) => { counts[c.id] = (await store.listStudents(c.id)).length; }));
-    setData({ classes, tests, attempts, counts, loaded: true });
+    const done = attempts.filter((a) => a.submitted_at).map((a) => a.id);
+    const marks = done.length && store.listMarks ? await store.listMarks(done) : [];
+    setData({ classes, tests, attempts, counts, marks, loaded: true });
   }, [store, me]);
 
   useEffect(() => {
@@ -204,10 +216,12 @@ export default function TeacherApp() {
 
   let page;
   const m = route.match(/^\/(class|test|results)\/([\w-]+)$/);
+  const mr = route.match(/^\/results\/([\w-]+)\/([\w-]+)$/);
   if (route === '/new') page = <NewTest store={store} say={say} />;
+  else if (mr) page = <MarkReview store={store} testId={mr[1]} attemptId={mr[2]} data={data} say={say} reload={reload} />;
   else if (m?.[1] === 'class') page = <ClassPage store={store} id={m[2]} say={say} reload={reload} />;
   else if (m?.[1] === 'test') page = <TestPage store={store} id={m[2]} say={say} reload={reload} attempts={data.attempts} />;
-  else if (m?.[1] === 'results') page = <ResultsDetail store={store} id={m[2]} data={data} />;
+  else if (m?.[1] === 'results') page = <ResultsDetail store={store} id={m[2]} data={data} say={say} reload={reload} />;
   else if (tab === 'tests') page = <TestsTab data={data} />;
   else if (tab === 'results') page = <ResultsTab data={data} />;
   else if (tab === 'analytics') page = <AnalyticsTab data={data} published={published} submitted={submitted} />;
@@ -507,8 +521,37 @@ function ResultsTab({ data }) {
   );
 }
 
-function ResultsDetail({ store, id, data }) {
+// ───────────────────────────── Results: one test, then one student's answers ─────────────────────────────
+
+const markState = (rows, qCount) => {
+  if (!rows.length) return 'none';
+  if (settledRows(rows, qCount)) return 'done';
+  return 'suggested';
+};
+const settledRows = (rows, qCount) => rows.length >= qCount && rows.every((r) => r.status !== 'suggested' && r.teacher_marks != null);
+const fmt = (n) => (n == null ? '—' : Number.isInteger(Number(n)) ? String(n) : Number(n).toFixed(1));
+const testMax = (t) => (t.questions || []).reduce((a, q) => a + (Number(q.marks) || 0), 0);
+
+/** Asks /api/mark for one attempt and saves the checked suggestions. */
+async function suggestMarks(store, test, attemptId) {
+  const sub = await store.getSubmission(attemptId);
+  if (!sub) throw new Error('No answers were saved for this student.');
+  const answers = (sub.answers || []).map((chunks) => answerText(chunks || []));
+  const r = await fetch('/api/mark', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ questions: test.questions, answers, choices: sub.choices || [], subject: test.subject, language: test.language }),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.error) throw new Error(d.error || `The marking service answered ${r.status}.`);
+  await store.saveAiMarks(attemptId, d.marks);
+  return d;
+}
+
+function ResultsDetail({ store, id, data, say, reload }) {
   const [students, setStudents] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
   const t = data.tests.find((x) => x.id === id);
   useEffect(() => {
     if (t?.class_id) store.listStudents(t.class_id).then(setStudents);
@@ -516,34 +559,106 @@ function ResultsDetail({ store, id, data }) {
   }, [store, t?.class_id]);
   if (!data.loaded || students === null) return <p className="muted">Loading…</p>;
   if (!t) return <p>Test not found. <a href="#/teacher/results">Back to results</a></p>;
+  const qCount = (t.questions || []).length;
+  const max = testMax(t);
   const mine = data.attempts.filter((a) => a.test_id === id);
+  const subs = mine.filter((a) => a.submitted_at);
+  const rowsOf = (aid) => data.marks.filter((m) => m.attempt_id === aid);
   const rows = students.map((s) => ({ s, a: mine.find((a) => a.student_id === s.id) }));
-  const done = mine.filter((a) => a.submitted_at).length;
+  const done = subs.length;
   const writing = mine.length - done;
+  const unmarked = subs.filter((a) => !rowsOf(a.id).length);
+  const allSettled = subs.length > 0 && subs.every((a) => settledRows(rowsOf(a.id), qCount));
+  const published = !!t.results_published_at;
+  const marked = subs.filter((a) => settledRows(rowsOf(a.id), qCount));
+  const avg = marked.length ? marked.reduce((s, a) => s + totalOf(rowsOf(a.id)), 0) / marked.length : null;
+
+  const suggestAll = async () => {
+    setBusy('ai');
+    setMsg('');
+    let n = 0;
+    try {
+      for (const a of unmarked) {
+        setMsg(`Suggesting marks: ${n + 1} of ${unmarked.length}…`);
+        await suggestMarks(store, t, a.id);
+        n++;
+      }
+      say(`Suggested marks for ${n} ${n === 1 ? 'student' : 'students'}. Open each one to check and approve.`);
+      setMsg('');
+    } catch (e) {
+      setMsg(`${n ? `${n} done. ` : ''}${e.message}`);
+    } finally {
+      setBusy('');
+      reload();
+    }
+  };
+  const publish = async (on) => {
+    if (on && !window.confirm(`Publish results for ${t.title}? Each student hears their own marks and feedback in My results.`)) return;
+    try {
+      await store.publishResults(t.id, on);
+      say(on ? 'Results published. Students can hear them in My results.' : 'Results hidden from students again.');
+      reload();
+    } catch (e) {
+      setMsg(e.message);
+    }
+  };
+
   return (
     <>
       <a className="ui-back" href="#/teacher/results">← All results</a>
-      <PageHead eyebrow="Results" title={t.title} sub={`${className(data.classes.find((c) => c.id === t.class_id))} · code ${spacedCode(t.code)}`} />
+      <PageHead
+        eyebrow="Results"
+        title={t.title}
+        sub={`${className(data.classes.find((c) => c.id === t.class_id))} · code ${spacedCode(t.code)} · out of ${max}`}
+        actions={
+          <>
+            {unmarked.length > 0 && (
+              <button type="button" className="btn" disabled={!!busy} onClick={suggestAll}>
+                {busy === 'ai' ? 'Suggesting…' : `Suggest marks with AI (${unmarked.length})`}
+              </button>
+            )}
+            {published ? (
+              <button type="button" className="btn" onClick={() => publish(false)}>Hide results</button>
+            ) : (
+              <button type="button" className="btn primary" disabled={!allSettled} title={allSettled ? '' : 'Approve every mark first'} onClick={() => publish(true)}>
+                Publish results
+              </button>
+            )}
+          </>
+        }
+      />
+      {msg && <p className="t-note" role="status">{msg}</p>}
+      {published && <p className="t-status">Results are published. Students hear their marks in My results.</p>}
       <div className="ui-stats">
         <Stat value={done} label="Submitted" tone="good" />
         <Stat value={writing} label="Still writing" />
         <Stat value={Math.max(0, students.length - mine.length)} label="Not started" tone={students.length - mine.length ? 'warn' : undefined} />
+        <Stat value={`${marked.length}/${done}`} label="Marked" />
+        <Stat value={avg == null ? '—' : `${fmt(avg)}/${max}`} label="Average score" />
       </div>
       <section className="ui-sheet t-table-wrap" aria-label="Students">
         <table className="t-table">
-          <thead><tr><th>Roll</th><th>Name</th><th>Status</th><th>Started</th><th>Submitted</th><th>Seal</th><th>Marks</th></tr></thead>
+          <thead><tr><th>Roll</th><th>Name</th><th>Status</th><th>Submitted</th><th>Seal</th><th>Marks</th><th><span className="sr-only">Open</span></th></tr></thead>
           <tbody>
-            {rows.map(({ s, a }) => (
-              <tr key={s.id}>
-                <td>{s.roll}</td>
-                <td><strong>{s.name}</strong></td>
-                <td>{a?.submitted_at ? <span className="ui-pill good">Submitted</span> : a ? <span className="ui-pill live">Writing</span> : <span className="ui-pill">Not started</span>}</td>
-                <td>{when(a?.started_at)}</td>
-                <td>{when(a?.submitted_at)}</td>
-                <td className="ui-code">{a?.seal ? `${a.seal.slice(0, 4)} ${a.seal.slice(4)}` : '—'}</td>
-                <td className="muted">{a?.submitted_at ? 'Not marked yet' : '—'}</td>
-              </tr>
-            ))}
+            {rows.map(({ s, a }) => {
+              const mr = a ? rowsOf(a.id) : [];
+              const st = markState(mr, qCount);
+              return (
+                <tr key={s.id}>
+                  <td>{s.roll}</td>
+                  <td><strong>{s.name}</strong></td>
+                  <td>{a?.submitted_at ? <span className="ui-pill good">Submitted</span> : a ? <span className="ui-pill live">Writing</span> : <span className="ui-pill">Not started</span>}</td>
+                  <td>{when(a?.submitted_at)}</td>
+                  <td className="ui-code">{a?.seal ? `${a.seal.slice(0, 4)} ${a.seal.slice(4)}` : '—'}</td>
+                  <td>
+                    {!a?.submitted_at ? <span className="muted">—</span>
+                      : st === 'none' ? <span className="muted">Not marked</span>
+                        : <span><strong>{fmt(totalOf(mr))}</strong>/{max} {st === 'done' ? <span className="ui-pill good plain">Approved</span> : <span className="ui-pill warn plain">To check</span>}</span>}
+                  </td>
+                  <td>{a?.submitted_at && <a className="btn quiet t-small" href={`#/teacher/results/${t.id}/${a.id}`}>{st === 'done' ? 'View' : 'Mark'}</a>}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>
@@ -551,20 +666,249 @@ function ResultsDetail({ store, id, data }) {
   );
 }
 
+const FILLER = /\b(um+|uh+|umm+|hmm+|erm*|ah+)\b/gi;
+/** The student's words exactly as sent, with fillers dimmed and quoted evidence highlighted. */
+function AnswerText({ text, quotes }) {
+  if (!text) return <p className="t-answer-empty">No answer.</p>;
+  const marks = [];
+  const low = text.toLowerCase();
+  for (const q of quotes) {
+    const k = low.indexOf(String(q).toLowerCase().trim());
+    if (q && k >= 0) marks.push([k, k + String(q).trim().length]);
+  }
+  marks.sort((a, b) => a[0] - b[0]);
+  const parts = [];
+  let at = 0;
+  for (const [s, e] of marks) {
+    if (s < at) continue;
+    parts.push({ t: text.slice(at, s) }, { t: text.slice(s, e), hit: true });
+    at = e;
+  }
+  parts.push({ t: text.slice(at) });
+  const withFillers = (t, key) => t.split(FILLER).map((bit, i) => (i % 2 ? <span key={`${key}-${i}`} className="t-filler" title="Filler sound, not marked">{bit}</span> : bit));
+  return (
+    <div className="t-answer">
+      {text.split('\n\n').length > 1 ? null : null}
+      <p>{parts.map((p, i) => (p.hit ? <mark key={i}>{withFillers(p.t, i)}</mark> : <React.Fragment key={i}>{withFillers(p.t, i)}</React.Fragment>))}</p>
+    </div>
+  );
+}
+
+function MarkReview({ store, testId, attemptId, data, say, reload }) {
+  const [sub, setSub] = useState(undefined);
+  const [student, setStudent] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const [draft, setDraft] = useState({});
+  const t = data.tests.find((x) => x.id === testId);
+  const a = data.attempts.find((x) => x.id === attemptId);
+  useEffect(() => {
+    if (!a) return;
+    store.getSubmission(attemptId).then(setSub).catch((e) => setMsg(e.message));
+    store.listEvents?.(attemptId).then(setEvents).catch(() => {});
+    if (t?.class_id) store.listStudents(t.class_id).then((ss) => setStudent(ss.find((s) => s.id === a.student_id) || null));
+  }, [store, attemptId, a?.id, t?.class_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!data.loaded || sub === undefined) return <p className="muted">{msg || 'Loading…'}</p>;
+  if (!t || !a) return <p>Not found. <a href="#/teacher/results">Back to results</a></p>;
+
+  const questions = t.questions || [];
+  const rows = data.marks.filter((m) => m.attempt_id === attemptId);
+  const rowOf = (n) => rows.find((r) => r.question_no === n);
+  const answers = (sub?.answers || []).map((chunks) => answerText(chunks || []));
+  const choices = sub?.choices || [];
+  const max = testMax(t);
+  const done = settledRows(rows, questions.length);
+  const subs = data.attempts.filter((x) => x.test_id === testId && x.submitted_at);
+  const pos = subs.findIndex((x) => x.id === attemptId);
+  const prev = subs[pos - 1];
+  const next = subs[pos + 1];
+  const chainOk = events.every((e, i) => i === 0 || e.prev_hash === events[i - 1].hash);
+  const published = !!t.results_published_at;
+
+  const run = async (what, fn) => {
+    setBusy(what);
+    setMsg('');
+    try {
+      await fn();
+      await reload();
+    } catch (e) {
+      setMsg(e.message);
+    } finally {
+      setBusy('');
+    }
+  };
+  const suggest = () => run('ai', async () => {
+    const d = await suggestMarks(store, t, attemptId);
+    say(d.ai ? `Marks suggested in ${Math.round((d.ms || 0) / 100) / 10} seconds. Check each one.` : 'AI marking is off: multiple choice is marked; mark the written answers yourself.');
+  });
+  const setMark = (n, patch) => run(`q${n}`, async () => {
+    await store.setMark(attemptId, n, patch, Number(questions[n - 1]?.marks) || 0);
+    setDraft((d) => ({ ...d, [n]: undefined }));
+  });
+
+  return (
+    <>
+      <a className="ui-back" href={`#/teacher/results/${testId}`}>← {t.title}</a>
+      <PageHead
+        eyebrow={`Roll ${student?.roll ?? '—'} · submitted ${when(a.submitted_at)}`}
+        title={student?.name || 'Student'}
+        sub={<>Seal <strong className="ui-code">{a.seal ? `${a.seal.slice(0, 4)} ${a.seal.slice(4)}` : '—'}</strong> · {rows.length ? <>suggested {fmt(rows.reduce((s, r) => s + (Number(r.ai_marks) || 0), 0))}, final <strong>{fmt(totalOf(rows))}</strong> out of {max}</> : `out of ${max}`}</>}
+        actions={
+          <>
+            {prev && <a className="btn quiet" href={`#/teacher/results/${testId}/${prev.id}`}>← Previous</a>}
+            {next && <a className="btn quiet" href={`#/teacher/results/${testId}/${next.id}`}>Next →</a>}
+          </>
+        }
+      />
+      {msg && <p className="t-error" role="alert">{msg}</p>}
+      {published && <p className="t-note">Results are published. Changing a mark here changes what this student hears.</p>}
+
+      {!rows.length ? (
+        <section className="ui-sheet t-suggest">
+          <div>
+            <h2>Not marked yet</h2>
+            <p className="muted">The AI suggests marks for each marking point and quotes the words that earn them. Quotes are checked against the answer. You approve or change every mark.</p>
+          </div>
+          <button type="button" className="btn primary big" disabled={!!busy || !sub} onClick={suggest}>{busy === 'ai' ? 'Suggesting… (up to a minute)' : 'Suggest marks with AI'}</button>
+        </section>
+      ) : !done && (
+        <section className="ui-sheet t-suggest">
+          <p><strong>{rows.filter((r) => r.status === 'suggested').length} marks to check.</strong> Read each answer, then accept or change the mark.</p>
+          <div className="t-row">
+            <button type="button" className="btn" disabled={!!busy} onClick={suggest}>Suggest again</button>
+            <button type="button" className="btn primary" disabled={!!busy} onClick={() => run('all', async () => { await store.approveAllMarks(attemptId); say('All suggested marks approved.'); })}>Approve all suggested marks</button>
+          </div>
+        </section>
+      )}
+
+      <ol className="t-review">
+        {questions.map((q, i) => {
+          const n = i + 1;
+          const r = rowOf(n);
+          const det = r?.ai_detail || {};
+          const qmax = Number(q.marks) || 0;
+          const val = draft[n] !== undefined ? draft[n] : r?.teacher_marks ?? r?.ai_marks ?? '';
+          return (
+            <li key={n} className={`ui-sheet t-rq ${r?.status === 'suggested' ? 'is-todo' : ''}`}>
+              <div className="t-rq-head">
+                <p className="ui-section-title">Question {n} · {q.type === 'mcq' ? 'Multiple choice' : 'Written'} · {qmax} {qmax === 1 ? 'mark' : 'marks'}</p>
+                {r && <span className={`ui-pill ${r.status === 'suggested' ? 'warn' : 'good'}`}>{r.status === 'suggested' ? 'To check' : r.status === 'changed' ? 'Changed by you' : 'Approved'}</span>}
+              </div>
+              <p className="t-rq-q">{q.text}</p>
+
+              {q.type === 'mcq' ? (
+                <ul className="t-opts">
+                  {(q.options || []).map((o, j) => (
+                    <li key={j} className={`${choices[i]?.sel === j ? 'is-chosen' : ''} ${q.answer_index === j ? 'is-correct' : ''}`}>
+                      <span className="t-opt-letter">{OPTION_LETTERS[j]}</span> {o}
+                      {choices[i]?.sel === j && <span className="t-opt-tag">Student{choices[i]?.locked ? ' (locked)' : ' (not locked)'}</span>}
+                      {q.answer_index === j && <span className="t-opt-tag good">Correct</span>}
+                    </li>
+                  ))}
+                  {choices[i]?.sel == null && <li className="muted">No option chosen.</li>}
+                </ul>
+              ) : (
+                <AnswerText text={answers[i]} quotes={(det.points || []).map((p) => p.evidence).filter(Boolean)} />
+              )}
+
+              {(det.points || []).length > 0 && (
+                <table className="t-table t-points">
+                  <thead><tr><th>Marking point</th><th>Marks</th><th>Evidence in the answer</th></tr></thead>
+                  <tbody>
+                    {det.points.map((p, k) => (
+                      <tr key={k}>
+                        <td>{p.point}{p.reason && <span className="t-reason">{p.reason}</span>}</td>
+                        <td className="t-num"><strong>{fmt(p.awarded)}</strong>/{fmt(p.max)}</td>
+                        <td>{p.evidence ? <q>{p.evidence}</q> : <span className="muted">—</span>}{p.flag && <span className="t-flag">{p.flag}</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {(det.flags || []).filter((f) => !/^Point \d/.test(f)).map((f) => <p key={f} className="t-flag">{f}</p>)}
+              {det.feedback && <p className="t-feedback"><span>Feedback for the student</span>{det.feedback}</p>}
+
+              <form className="t-markbar" onSubmit={(e) => { e.preventDefault(); setMark(n, { teacher_marks: val === '' ? null : Number(val) }); }}>
+                <label className="field">
+                  <span>Final mark (out of {qmax})</span>
+                  <input type="number" min={0} max={qmax} step={0.5} value={val} onChange={(e) => setDraft((d) => ({ ...d, [n]: e.target.value }))} />
+                </label>
+                <label className="field grow">
+                  <span>Note to the student (optional)</span>
+                  <input defaultValue={r?.comment || ''} onBlur={(e) => { if (e.target.value !== (r?.comment || '')) setMark(n, { comment: e.target.value }); }} placeholder={det.feedback ? 'Leave empty to use the feedback above' : ''} />
+                </label>
+                <button className="btn primary" disabled={busy === `q${n}` || val === ''}>
+                  {r?.status === 'suggested' && Number(val) === Number(r?.ai_marks) ? 'Accept' : 'Save mark'}
+                </button>
+              </form>
+            </li>
+          );
+        })}
+      </ol>
+
+      <details className="ui-sheet t-audit">
+        <summary>
+          Tamper-evident log: {events.length} events · {events.length ? (chainOk ? <span className="ui-pill good plain">Chain intact</span> : <span className="ui-pill warn plain">Chain broken</span>) : '—'}
+        </summary>
+        <p className="muted small">Every save is linked to the one before it by a SHA-256 hash. Changing any earlier answer would break every link after it. The seal code is the start of the last hash.</p>
+        <table className="t-table">
+          <thead><tr><th>#</th><th>What</th><th>When</th><th>Hash</th></tr></thead>
+          <tbody>{events.map((e) => <tr key={e.seq}><td>{e.seq}</td><td>{e.kind}</td><td>{when(e.at)}</td><td className="ui-code t-hash">{String(e.hash).slice(0, 16)}…</td></tr>)}</tbody>
+        </table>
+      </details>
+    </>
+  );
+}
+
 // ───────────────────────────── Analytics tab ─────────────────────────────
 
+/** Per test: average per question, and the marking points most often missed. */
+function testInsights(test, attempts, marks) {
+  const subs = attempts.filter((a) => a.test_id === test.id && a.submitted_at);
+  const qs = test.questions || [];
+  const rowsOf = (aid) => marks.filter((m) => m.attempt_id === aid);
+  const marked = subs.filter((a) => settledRows(rowsOf(a.id), qs.length));
+  const perQ = qs.map((q, i) => {
+    const got = marked.map((a) => rowsOf(a.id).find((r) => r.question_no === i + 1)).filter(Boolean);
+    const max = Number(q.marks) || 0;
+    const avg = got.length ? got.reduce((s, r) => s + (Number(r.teacher_marks ?? r.ai_marks) || 0), 0) / got.length : null;
+    return { n: i + 1, text: q.text, concept: q.concept || '', max, avg, pct: avg == null || !max ? null : Math.round((avg / max) * 100) };
+  });
+  const missed = new Map();
+  for (const a of marked) {
+    for (const r of rowsOf(a.id)) {
+      for (const p of r.ai_detail?.points || []) {
+        const key = `${r.question_no}|${p.point}`;
+        const m = missed.get(key) || { q: r.question_no, point: p.point, missed: 0, seen: 0 };
+        m.seen++;
+        if ((Number(p.awarded) || 0) < (Number(p.max) || 0)) m.missed++;
+        missed.set(key, m);
+      }
+    }
+  }
+  const topMissed = [...missed.values()].filter((m) => m.missed).sort((x, y) => y.missed / y.seen - x.missed / x.seen || y.missed - x.missed).slice(0, 4);
+  const max = qs.reduce((s, q) => s + (Number(q.marks) || 0), 0);
+  const avg = marked.length ? marked.reduce((s, a) => s + totalOf(rowsOf(a.id)), 0) / marked.length : null;
+  return { subs: subs.length, marked: marked.length, perQ, topMissed, avg, max };
+}
+
 function AnalyticsTab({ data, published, submitted }) {
-  const { tests, classes, attempts, counts, loaded } = data;
+  const { tests, classes, attempts, counts, marks, loaded } = data;
+  const live = tests.filter((t) => t.status === 'published');
+  const [pick, setPick] = useState('');
   if (!loaded) return <p className="muted">Loading…</p>;
   const students = Object.values(counts).reduce((a, b) => a + b, 0);
-  const live = tests.filter((t) => t.status === 'published');
   const finished = attempts.filter((a) => a.submitted_at && a.started_at);
   const avgMin = finished.length
     ? Math.round(finished.reduce((s, a) => s + (Date.parse(a.submitted_at) - Date.parse(a.started_at)), 0) / finished.length / 60000)
     : null;
+  const withMarks = live.filter((t) => testInsights(t, attempts, marks).marked > 0);
+  const chosen = live.find((t) => t.id === pick) || withMarks[0] || live[0];
+  const ins = chosen ? testInsights(chosen, attempts, marks) : null;
   return (
     <>
-      <PageHead title="Analytics" sub="How your classes are doing across tests." />
+      <PageHead title="Analytics" sub="How your classes are doing, and what to teach again." />
       <div className="ui-stats">
         <Stat value={classes.length} label="Classes" />
         <Stat value={students} label="Students" />
@@ -572,6 +916,7 @@ function AnalyticsTab({ data, published, submitted }) {
         <Stat value={submitted} label="Submissions" tone={submitted ? 'good' : undefined} />
         <Stat value={avgMin == null ? '—' : `${avgMin} min`} label="Average time to submit" />
       </div>
+
       <section className="ui-sheet" aria-labelledby="by-test-h">
         <div className="ui-sheet-head"><h2 id="by-test-h">Submission by test</h2></div>
         {live.length ? (
@@ -593,7 +938,45 @@ function AnalyticsTab({ data, published, submitted }) {
           <Empty title="Nothing to show yet">Publish a test to see who joins and submits.</Empty>
         )}
       </section>
-      <p className="muted small">Marks by question and by marking point appear here once answers are marked.</p>
+
+      {chosen && (
+        <section className="ui-sheet" aria-labelledby="by-q-h">
+          <div className="ui-sheet-head">
+            <h2 id="by-q-h">Marks by question</h2>
+            {live.length > 1 && (
+              <label className="field t-inline-field"><span className="sr-only">Test</span>
+                <select value={chosen.id} onChange={(e) => setPick(e.target.value)}>{live.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select>
+              </label>
+            )}
+          </div>
+          {ins.marked ? (
+            <>
+              <p className="muted">{chosen.title}: {ins.marked} of {ins.subs} submissions marked · class average <strong>{fmt(ins.avg)}/{ins.max}</strong></p>
+              <ul className="t-bars t-qbars">
+                {ins.perQ.map((q) => (
+                  <li key={q.n}>
+                    <span className="t-bars-label"><strong>Q{q.n}</strong> {q.concept || q.text}</span>
+                    <span className={`ui-bar ${q.pct != null && q.pct < 50 ? 'weak' : 'good'}`} aria-hidden="true"><span style={{ width: `${q.pct || 0}%` }} /></span>
+                    <span className="t-bars-num">{q.pct == null ? '—' : `${fmt(q.avg)}/${q.max} · ${q.pct}%`}</span>
+                  </li>
+                ))}
+              </ul>
+              {ins.topMissed.length > 0 && (
+                <div className="t-missed">
+                  <h3>Teach again: most missed marking points</h3>
+                  <ul>
+                    {ins.topMissed.map((m) => (
+                      <li key={`${m.q}-${m.point}`}><strong>Q{m.q}:</strong> {m.point} <span className="muted">— missed by {m.missed} of {m.seen}</span></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          ) : (
+            <Empty title="No marked answers yet">Approve marks in Results to see averages by question and the points students miss most.</Empty>
+          )}
+        </section>
+      )}
     </>
   );
 }

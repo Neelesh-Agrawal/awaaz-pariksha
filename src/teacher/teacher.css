@@ -84,3 +84,54 @@
 @media (max-width: 640px) { .t-bars li { grid-template-columns: 1fr auto; } .t-bars li .ui-bar { grid-column: 1 / -1; grid-row: 2; } }
 
 .t-table-wrap { overflow-x: auto; }
+
+/* ── marking ── */
+.t-note { padding: 10px 14px; border-radius: 10px; background: var(--paper); border: 1px solid var(--line); font-weight: 700; color: var(--ink-2); }
+.btn.t-small { min-height: 36px; padding: 4px 12px; font-size: .9rem; }
+.t-suggest { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-color: color-mix(in srgb, var(--brand) 30%, var(--line)); background: color-mix(in srgb, var(--brand) 3%, var(--paper)); }
+.t-suggest h2 { font-size: 1.15rem; margin-bottom: 4px; }
+.t-suggest > div:first-child { flex: 1 1 360px; }
+.t-review { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.t-rq { display: grid; gap: 12px; }
+.t-rq.is-todo { border-left: 4px solid var(--amber); }
+.t-rq-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.t-rq-q { font-weight: 700; font-size: 1.08rem; }
+
+/* the student's answer, on a ruled page with the red margin */
+.t-answer { position: relative; padding: 6px 16px 6px 40px; border: 1px solid var(--line); border-radius: 10px; background-color: var(--paper);
+  background-image: linear-gradient(to right, transparent 26px, color-mix(in srgb, var(--margin) 60%, transparent) 26px, color-mix(in srgb, var(--margin) 60%, transparent) 27.5px, transparent 27.5px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 31px, var(--rule) 31px, var(--rule) 32px);
+  line-height: 32px; font-size: 1.05rem; }
+.t-answer p { margin: 0; white-space: pre-wrap; }
+.t-answer mark { background: color-mix(in srgb, var(--saffron) 28%, transparent); color: inherit; padding: 2px 0; border-radius: 3px; }
+.t-answer-empty { color: var(--ink-3); font-style: italic; }
+.t-filler { color: var(--ink-3); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-3) 50%, transparent); }
+
+.t-opts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.t-opts li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); }
+.t-opts li.is-chosen { border-color: var(--brand); border-width: 2px; }
+.t-opts li.is-correct { background: var(--green-bg); }
+.t-opt-letter { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--paper-2); border: 1px solid var(--line-strong); font-weight: 700; font-size: .85rem; }
+.t-opt-tag { margin-left: auto; font-size: .82rem; font-weight: 700; color: var(--brand); }
+.t-opt-tag.good { color: var(--green); margin-left: 0; }
+
+.t-points td { font-size: .95rem; }
+.t-points q { quotes: '“' '”'; background: color-mix(in srgb, var(--saffron) 18%, transparent); padding: 1px 3px; border-radius: 3px; }
+.t-reason { display: block; color: var(--ink-2); font-size: .86rem; margin-top: 2px; }
+.t-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.t-flag { display: block; color: var(--amber); font-weight: 700; font-size: .86rem; margin-top: 4px; }
+.t-feedback { padding: 10px 14px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--line); }
+.t-feedback span { display: block; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 2px; }
+.t-markbar { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
+.t-markbar input[type='number'] { width: 120px; }
+
+.t-audit summary { cursor: pointer; font-weight: 700; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.t-audit[open] summary { margin-bottom: 10px; }
+.t-audit .t-table { margin-top: 10px; }
+.t-hash { font-size: .85rem; letter-spacing: .02em; }
+.t-inline-field select { min-height: 40px; }
+.ui-bar.weak > span { background: var(--amber); }
+.t-qbars li { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto; }
+.t-missed { margin-top: 18px; padding: 14px 16px; border-radius: 10px; background: var(--amber-bg); border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent); }
+.t-missed h3 { font-size: 1rem; margin-bottom: 6px; color: var(--amber); }
+.t-missed ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }

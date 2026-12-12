@@ -2,6 +2,8 @@
 // is set up, for development and as the fallback demo ("one-device loop"). Same methods as the
 // Supabase store, so screens do not care which one they talk to.
 
+import { mergeAi, teacherSet, approveAll } from './marksLogic.js';
+
 const KEY = 'awaazPariksha.platform.v1';
 
 const uid = () =>
@@ -33,6 +35,14 @@ export function createLocalStore(storage = globalThis.localStorage) {
   };
   const needTeacher = (db) => {
     if (!db.teacher) throw new Error('Please sign in first.');
+  };
+
+  const readAttempts = () => {
+    try {
+      return JSON.parse(storage.getItem('awaazPariksha.localAttempts.v1') || '{}');
+    } catch {
+      return {};
+    }
   };
 
   return {
@@ -167,15 +177,72 @@ export function createLocalStore(storage = globalThis.localStorage) {
     },
     /** Every student attempt made on this device (the one-device student side keeps them). */
     async listAttempts() {
-      let all = {};
-      try {
-        all = JSON.parse(storage.getItem('awaazPariksha.localAttempts.v1') || '{}');
-      } catch {
-        all = {};
-      }
+      const all = readAttempts();
       return Object.values(all)
         .map((a) => ({ id: a.id, test_id: a.test_id, student_id: a.student_id, started_at: a.started_at, submitted_at: a.submitted_at || null, head_hash: a.head_hash || null, seal: a.head_hash ? a.head_hash.slice(0, 8).toUpperCase() : null }))
         .sort((x, y) => String(y.started_at).localeCompare(String(x.started_at)));
+    },
+    /** The answers a student sent: the submit event, else the last saved answers. */
+    async getSubmission(attemptId) {
+      const a = readAttempts()[attemptId];
+      if (!a) return null;
+      const ev = [...(a.events || [])].reverse().find((e) => e.kind === 'submit' && e.data?.answers) || [...(a.events || [])].reverse().find((e) => e.kind === 'answers');
+      return ev?.data || null;
+    },
+    /** The events of one attempt, for the audit trail. */
+    async listEvents(attemptId) {
+      const a = readAttempts()[attemptId];
+      return (a?.events || []).map(({ seq, kind, at, hash, prev }) => ({ seq, kind, at, hash, prev_hash: prev }));
+    },
+    async listMarks(attemptIds) {
+      const ids = new Set(attemptIds);
+      return (read().marks || []).filter((m) => ids.has(m.attempt_id));
+    },
+    async saveAiMarks(attemptId, suggestions) {
+      return change((db) => {
+        db.marks = db.marks || [];
+        const mine = db.marks.filter((m) => m.attempt_id === attemptId);
+        const rows = mergeAi(mine, attemptId, suggestions).map((r) => ({ id: r.id || uid(), ...r, updated_at: new Date().toISOString() }));
+        db.marks = [...db.marks.filter((m) => m.attempt_id !== attemptId), ...rows];
+        return rows;
+      });
+    },
+    async setMark(attemptId, questionNo, patch, max) {
+      return change((db) => {
+        db.marks = db.marks || [];
+        db.markChanges = db.markChanges || [];
+        let row = db.marks.find((m) => m.attempt_id === attemptId && m.question_no === questionNo);
+        if (!row) {
+          row = { id: uid(), attempt_id: attemptId, question_no: questionNo, ai_marks: null, ai_detail: null, teacher_marks: null, comment: '', status: 'suggested' };
+          db.marks.push(row);
+        }
+        const next = teacherSet(row, patch, max);
+        db.markChanges.push({ mark_id: row.id, old: { ...row }, new: next, at: new Date().toISOString() });
+        Object.assign(row, next, { updated_at: new Date().toISOString() });
+        return row;
+      });
+    },
+    async approveAllMarks(attemptId) {
+      return change((db) => {
+        db.markChanges = db.markChanges || [];
+        const mine = (db.marks || []).filter((m) => m.attempt_id === attemptId);
+        const next = approveAll(mine);
+        mine.forEach((m, i) => {
+          if (next[i].status !== m.status) db.markChanges.push({ mark_id: m.id, old: { ...m }, new: next[i], at: new Date().toISOString() });
+          Object.assign(m, next[i]);
+        });
+        return mine;
+      });
+    },
+    async listMarkChanges(markIds) {
+      const ids = new Set(markIds);
+      return (read().markChanges || []).filter((c) => ids.has(c.mark_id));
+    },
+    async publishResults(testId, on = true) {
+      change((db) => {
+        const t = db.tests.find((x) => x.id === testId);
+        if (t) t.results_published_at = on ? new Date().toISOString() : null;
+      });
     },
     /** For the student side (block 2): the published test with this code, or null. */
     async findTestByCode(code) {

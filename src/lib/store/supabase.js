@@ -1,6 +1,8 @@
 // Online store on Supabase. Used when VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set.
 // Same methods as the one-device store (local.js). Database rules live in supabase/schema.sql.
 
+import { mergeAi, teacherSet, approveAll } from './marksLogic.js';
+
 const fail = (error, what) => {
   if (error) throw new Error(`${what}: ${error.message || error}`);
 };
@@ -137,6 +139,61 @@ export async function createSupabaseStore(url, anonKey) {
       const { data, error } = await sb.from('attempts').select('id, test_id, student_id, started_at, submitted_at, head_hash').order('started_at', { ascending: false });
       fail(error, 'Reading attempts');
       return (data || []).map((a) => ({ ...a, seal: a.head_hash ? a.head_hash.slice(0, 8).toUpperCase() : null }));
+    },
+    /** The answers a student sent: the submit event, else the last saved answers. */
+    async getSubmission(attemptId) {
+      const { data, error } = await sb.from('events').select('kind, data, seq').eq('attempt_id', attemptId).in('kind', ['submit', 'answers']).order('seq', { ascending: false }).limit(5);
+      fail(error, 'Reading the answers');
+      const ev = (data || []).find((e) => e.kind === 'submit' && e.data?.answers) || (data || []).find((e) => e.kind === 'answers');
+      return ev?.data || null;
+    },
+    /** The events of one attempt (no answer data), for the audit trail. */
+    async listEvents(attemptId) {
+      const { data, error } = await sb.from('events').select('seq, kind, at:server_time, hash, prev_hash').eq('attempt_id', attemptId).order('seq');
+      fail(error, 'Reading the log');
+      return data || [];
+    },
+    async listMarks(attemptIds) {
+      if (!attemptIds.length) return [];
+      const { data, error } = await sb.from('marks').select('*').in('attempt_id', attemptIds);
+      fail(error, 'Reading marks');
+      return data || [];
+    },
+    async saveAiMarks(attemptId, suggestions) {
+      const existing = await this.listMarks([attemptId]);
+      const rows = mergeAi(existing, attemptId, suggestions).map(({ updated_at, ...r }) => r); // eslint-disable-line no-unused-vars
+      const { data, error } = await sb.from('marks').upsert(rows, { onConflict: 'attempt_id,question_no' }).select();
+      fail(error, 'Saving the suggested marks');
+      return data;
+    },
+    async setMark(attemptId, questionNo, patch, max) {
+      const [row] = (await this.listMarks([attemptId])).filter((m) => m.question_no === questionNo);
+      const base = row || { attempt_id: attemptId, question_no: questionNo, ai_marks: null, ai_detail: null, teacher_marks: null, comment: '', status: 'suggested' };
+      const next = teacherSet(base, patch, max);
+      const { id, updated_at, ...fields } = next; // eslint-disable-line no-unused-vars
+      const { data, error } = await sb.from('marks').upsert(fields, { onConflict: 'attempt_id,question_no' }).select().single();
+      fail(error, 'Saving the mark');
+      return data;
+    },
+    async approveAllMarks(attemptId) {
+      const rows = await this.listMarks([attemptId]);
+      const next = approveAll(rows);
+      for (let i = 0; i < rows.length; i++) {
+        if (next[i].status === rows[i].status) continue;
+        const { error } = await sb.from('marks').update({ teacher_marks: next[i].teacher_marks, status: next[i].status }).eq('id', rows[i].id);
+        fail(error, 'Approving marks');
+      }
+      return this.listMarks([attemptId]);
+    },
+    async listMarkChanges(markIds) {
+      if (!markIds.length) return [];
+      const { data, error } = await sb.from('mark_changes').select('*').in('mark_id', markIds).order('at');
+      fail(error, 'Reading mark history');
+      return data || [];
+    },
+    async publishResults(testId, on = true) {
+      const { error } = await sb.from('tests').update({ results_published_at: on ? new Date().toISOString() : null }).eq('id', testId);
+      fail(error, 'Publishing results');
     },
     async findTestByCode() {
       throw new Error('Students join through the test-code functions added in block 2.');
