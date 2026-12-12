@@ -160,6 +160,10 @@ function localBackend(storage = globalThis.localStorage) {
       writeA(all);
       return { ok: true, chained };
     },
+    /** One-device mode has no school server to sign receipts. */
+    async verifyReceipt() {
+      return null;
+    },
     async results(attemptId, token) {
       const { a } = check(attemptId, token);
       const t = await store.getTest(a.test_id);
@@ -187,6 +191,7 @@ async function onlineBackend(url, key) {
     resume: (attemptId, token) => call('student_resume', { attempt_id: attemptId, token }),
     submit: (attemptId, token, data) => call('student_submit', { attempt_id: attemptId, token, data: data || {} }),
     results: (attemptId, token) => call('student_results', { attempt_id: attemptId, token }),
+    verifyReceipt: (receipt) => call('verify_receipt', { receipt }),
     async audio(attemptId, token, clip) {
       const path = `${attemptId}/q${clip.q}-${Date.now()}.${clip.ext}`;
       const { error } = await sb.storage.from('audio').upload(path, clip.blob, { contentType: clip.blob.type || 'audio/webm', upsert: false });

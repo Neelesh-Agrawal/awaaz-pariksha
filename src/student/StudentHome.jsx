@@ -14,6 +14,7 @@ import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, sayDigits, canListen } from './voice.js';
 import { navigate, currentPath, onNavigate } from '../lib/nav.js';
 import { Masthead, TabBar, MicButton, PageHead, Empty, StatusBar, useOnline } from '../ui/Shell.jsx';
+import Receipt from '../ui/Receipt.jsx';
 import './student.css';
 
 const LANG_KEY = 'awaazPariksha.homeLang';
@@ -42,6 +43,7 @@ export default function StudentHome() {
   const [lang, setLang] = useState(() => { try { return localStorage.getItem(LANG_KEY) === 'hi-IN' ? 'hi-IN' : 'en-IN'; } catch { return 'en-IN'; } });
   const langRef = useRef(lang);
   const run = useRef(0);
+  const verifyReceipt = React.useCallback(async (r) => (await getStudentBackend()).verifyReceipt?.(r), []);
   const greeted = useRef(false);
   const saved = loadSession();
   const demo = isDemo();
@@ -514,6 +516,7 @@ export default function StudentHome() {
                   ))}
                 </ol>
                 <button type="button" className="btn primary" onClick={() => begin((id) => resultsVoice(id))}>Read my results aloud</button>
+                {saved?.receipt && <Receipt receipt={saved.receipt} verify={verifyReceipt} />}
               </div>
             ) : saved?.submitted || result?.status === 'waiting' ? (
               <ul className="ui-rows">
@@ -530,7 +533,11 @@ export default function StudentHome() {
                   </div>
                 </li>
               </ul>
-            ) : (
+            ) : null}
+            {result?.status !== 'published' && (saved?.submitted || result?.status === 'waiting') && saved?.receipt && (
+              <div className="s-receipt-wait"><Receipt receipt={saved.receipt} verify={verifyReceipt} /></div>
+            )}
+            {result?.status === 'published' || saved?.submitted || result?.status === 'waiting' ? null : (
               <Empty title="No results yet">When you submit a test, it appears here with its seal code. Marks follow once your teacher checks them.</Empty>
             )}
           </section>

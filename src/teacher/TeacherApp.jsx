@@ -15,6 +15,7 @@ import { OPTION_LETTERS } from '../data/questions.js';
 import { answerText } from '../lib/sentences.js';
 import { totalOf } from '../../shared/markAgent.js';
 import { sha256Hex } from '../lib/audioStore.js';
+import Receipt from '../ui/Receipt.jsx';
 import { teacherCommand, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen } from '../student/voice.js';
@@ -556,7 +557,7 @@ async function suggestMarks(store, test, attemptId) {
   const r = await fetch('/api/mark', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ questions: test.questions, answers, choices: sub.choices || [], subject: test.subject, language: test.language }),
+    body: JSON.stringify({ questions: test.questions, answers, choices: sub.choices || [], doubts: sub.doubts || [], subject: test.subject, language: test.language }),
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.error) throw new Error(d.error || `The marking service answered ${r.status}.`);
@@ -683,8 +684,12 @@ function ResultsDetail({ store, id, data, say, reload }) {
 }
 
 const FILLER = /\b(um+|uh+|umm+|hmm+|erm*|ah+)\b/gi;
-/** The student's words exactly as sent, with fillers dimmed and quoted evidence highlighted. */
-function AnswerText({ text, quotes }) {
+const escapeRe = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * The student's words exactly as sent: quoted evidence highlighted, filler sounds struck
+ * through (not removed), and words the recogniser was unsure of underlined, with what else it heard.
+ */
+function AnswerText({ text, quotes, doubts = [] }) {
   if (!text) return <p className="t-answer-empty">No answer.</p>;
   const marks = [];
   const low = text.toLowerCase();
@@ -695,21 +700,41 @@ function AnswerText({ text, quotes }) {
   marks.sort((a, b) => a[0] - b[0]);
   const parts = [];
   let at = 0;
-  for (const [s, e] of marks) {
-    if (s < at) continue;
-    parts.push({ t: text.slice(at, s) }, { t: text.slice(s, e), hit: true });
+  for (const [s0, e] of marks) {
+    if (s0 < at) continue;
+    parts.push({ t: text.slice(at, s0) }, { t: text.slice(s0, e), hit: true });
     at = e;
   }
   parts.push({ t: text.slice(at) });
-  const withFillers = (t, key) => t.split(FILLER).map((bit, i) => (i % 2 ? <span key={`${key}-${i}`} className="t-filler" title="Filler sound, not marked">{bit}</span> : bit));
+  const unsure = [...new Set(doubts.flatMap((d) => d.words || []))].filter((w) => w.replace(/[^\p{L}\p{N}]/gu, '').length > 1);
+  const heardAs = Object.fromEntries(doubts.flatMap((d) => (d.words || []).map((w) => [w.toLowerCase(), (d.heardAs || []).join(', ')])));
+  const re = new RegExp(`(\\b(?:um+|uh+|umm+|hmm+|erm*|ah+)\\b${unsure.length ? `|${unsure.map((w) => `(?<![\\p{L}\\p{N}])${escapeRe(w)}(?![\\p{L}\\p{N}])`).join('|')}` : ''})`, 'giu');
+  const decorate = (t, key) =>
+    t.split(re).map((bit, i) => {
+      if (i % 2 === 0) return bit;
+      if (FILLER.test(bit)) {
+        FILLER.lastIndex = 0;
+        return <span key={`${key}-${i}`} className="t-filler" title="Filler sound, not marked">{bit}</span>;
+      }
+      FILLER.lastIndex = 0;
+      const also = heardAs[bit.toLowerCase()];
+      return <span key={`${key}-${i}`} className="t-doubt" title={also ? `The recogniser was unsure. It also heard: ${also}` : 'The recogniser was unsure of this word'}>{bit}</span>;
+    });
   return (
-    <div className="t-answer">
-      {text.split('\n\n').length > 1 ? null : null}
-      <p>{parts.map((p, i) => (p.hit ? <mark key={i}>{withFillers(p.t, i)}</mark> : <React.Fragment key={i}>{withFillers(p.t, i)}</React.Fragment>))}</p>
-    </div>
+    <>
+      <div className="t-answer">
+        <p>{parts.map((p, i) => (p.hit ? <mark key={i}>{decorate(p.t, i)}</mark> : <React.Fragment key={i}>{decorate(p.t, i)}</React.Fragment>))}</p>
+      </div>
+      {unsure.length > 0 && (
+        <p className="t-doubt-note">
+          <strong>Listen before marking:</strong> the recogniser was unsure of {unsure.map((w, i) => (
+            <React.Fragment key={w}>{i ? ', ' : ''}<q>{w}</q>{heardAs[w.toLowerCase()] ? ` (also heard “${heardAs[w.toLowerCase()]}”)` : ''}</React.Fragment>
+          ))}. Don't cut marks for a recognition slip if the meaning is clear.
+        </p>
+      )}
+    </>
   );
 }
-
 
 /** The student's own voice for one question: each clip, checked against its sealed hash. */
 function Recordings({ store, clips }) {
@@ -795,6 +820,7 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
   const [msg, setMsg] = useState('');
   const [draft, setDraft] = useState({});
   const [clips, setClips] = useState([]);
+  const verifyReceipt = useCallback((r) => store.verifyReceipt?.(r), [store]);
   const t = data.tests.find((x) => x.id === testId);
   const a = data.attempts.find((x) => x.id === attemptId);
   useEffect(() => {
@@ -904,7 +930,7 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
                   {choices[i]?.sel == null && <li className="muted">No option chosen.</li>}
                 </ul>
               ) : (
-                <AnswerText text={answers[i]} quotes={(det.points || []).map((p) => p.evidence).filter(Boolean)} />
+                <AnswerText text={answers[i]} quotes={(det.points || []).map((p) => p.evidence).filter(Boolean)} doubts={(sub?.doubts || []).filter((d) => d.q === n)} />
               )}
               <Recordings store={store} clips={clips.filter((c) => c.question_no === n)} />
 
@@ -943,6 +969,7 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
         })}
       </ol>
 
+      {a.receipt && <section className="ui-sheet"><Receipt receipt={a.receipt} verify={verifyReceipt} /></section>}
       <details className="ui-sheet t-audit">
         <summary>
           Tamper-evident log: {events.length} events · {events.length ? (chainOk ? <span className="ui-pill good plain">Chain intact</span> : <span className="ui-pill warn plain">Chain broken</span>) : '—'}

@@ -50,7 +50,13 @@ export function attachTestSession(engine, path = window.location.pathname) {
   let lastSaved = '';
   let timer = null;
   let sealing = false;
-  const snapshot = () => ({ answers: engine.state.answers, choices: engine.state.choices, current: engine.state.current });
+  // Words the recogniser was unsure of, so the teacher knows where to listen.
+  const doubts = () =>
+    engine.state.log
+      .filter((x) => x.type === 'dictation_chunk' && x.doubt)
+      .slice(-80)
+      .map((x) => ({ q: x.q, text: x.text, conf: x.confidence, words: x.doubt.words, heardAs: x.doubt.heardAs }));
+  const snapshot = () => ({ answers: engine.state.answers, choices: engine.state.choices, current: engine.state.current, doubts: doubts() });
 
   const save = () => {
     timer = null;
@@ -74,7 +80,7 @@ export function attachTestSession(engine, path = window.location.pathname) {
     backend
       .submit(s.attempt_id, s.token, snapshot())
       .then((r) => {
-        saveSession({ ...s, submitted: true, seal: r.seal });
+        saveSession({ ...s, submitted: true, seal: r.seal, receipt: r.receipt || null });
         engine.set({ seal: r.seal });
         engine.say(`Your answers are saved and sealed. Your seal code is ${spell(r.seal)}. Your teacher will check it.`, MODE.SUBMITTED);
       })

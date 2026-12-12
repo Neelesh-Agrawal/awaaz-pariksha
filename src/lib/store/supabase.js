@@ -136,7 +136,7 @@ export async function createSupabaseStore(url, anonKey) {
     },
     /** Every student attempt in this school: who joined, who submitted, and the seal. */
     async listAttempts() {
-      const { data, error } = await sb.from('attempts').select('id, test_id, student_id, started_at, submitted_at, head_hash').order('started_at', { ascending: false });
+      const { data, error } = await sb.from('attempts').select('id, test_id, student_id, started_at, submitted_at, head_hash, receipt').order('started_at', { ascending: false });
       fail(error, 'Reading attempts');
       return (data || []).map((a) => ({ ...a, seal: a.head_hash ? a.head_hash.slice(0, 8).toUpperCase() : null }));
     },
@@ -170,6 +170,11 @@ export async function createSupabaseStore(url, anonKey) {
       if (!paths.length) return 0;
       await sb.storage.from('audio').remove(paths);
       return paths.length;
+    },
+    async verifyReceipt(receipt) {
+      const { data, error } = await sb.rpc('verify_receipt', { receipt });
+      if (error) return null;
+      return data;
     },
     async listMarks(attemptIds) {
       if (!attemptIds.length) return [];

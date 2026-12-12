@@ -5,7 +5,7 @@ import { parseCommand, parseCommandAlternatives, parseDictationCommand, parseLan
 import {
   getSentences, paragraphs, applySpokenPunctuation, isOnlyPunctuation,
   replaceSentence, deleteSentence, insertSentence, replaceWord,
-  wordsOf, findWords, findPhrase, replaceWordsAt, insertAfterWords, shouldJoin,
+  wordsOf, findWords, findPhrase, replaceWordsAt, insertAfterWords, shouldJoin, doubtfulWords,
 } from './sentences.js';
 import { initEarcons, playEarcon, buzz } from './earcons.js';
 import { bumpLevel, startLevel } from './micLevel.js';
@@ -819,7 +819,7 @@ export class ExamEngine {
     }
     if (raw !== text) this.log('spoken_punctuation', { heard: raw, written: text });
     this.set({ understood: isOnlyPunctuation(text) ? (text.includes('\n') ? 'New paragraph' : 'Punctuation') : 'Answer text' });
-    this.addChunk(text, conf);
+    this.addChunk(text, conf, alts);
   }
 
   isMisheardStop(raw) {
@@ -873,18 +873,21 @@ export class ExamEngine {
     this.say(this.m('removedLast', removed.trim()), MODE.DICTATING);
   }
 
-  addChunk(text, conf) {
+  addChunk(text, conf, alts = []) {
     const q = this.state.current;
+    // Where the recogniser was unsure: kept as heard, flagged for the teacher (never changed).
+    const doubt = doubtfulWords(text, alts);
+    const extra = doubt || (conf > 0 && conf < LOW_CONFIDENCE) ? { doubt: doubt || { words: [], heardAs: [] } } : {};
     if (conf > 0 && conf < LOW_CONFIDENCE) {
       // Kept as heard and marked in the log; the student reviews it later instead of being stopped now.
       this.log('uncertain_chunk_kept', { text, confidence: Number(conf.toFixed(2)) });
       this.set({ understood: 'Answer text (unsure – check when you read it back)' });
     }
-    this.appendChunk(q, text, conf);
+    this.appendChunk(q, text, conf, extra);
     this.earcon('tick');
   }
 
-  appendChunk(q, text, conf) {
+  appendChunk(q, text, conf, extra = {}) {
     const cur = this.state.answers[q];
     if (isOnlyPunctuation(text)) {
       // "Full stop" said on its own: attach the mark to the previous chunk.
@@ -903,14 +906,14 @@ export class ExamEngine {
       const answers = this.state.answers.map((a, i) => (i === q ? [...a.slice(0, -1), joined] : a));
       this.lastAction = 'chunk';
       this.set({ answers });
-      this.log('dictation_chunk', { text, joined: true, confidence: conf ? Number(conf.toFixed(2)) : null }, q);
+      this.log('dictation_chunk', { text, joined: true, confidence: conf ? Number(conf.toFixed(2)) : null, ...extra }, q);
       return;
     }
     this.lastJoin = null;
     const answers = this.state.answers.map((a, i) => (i === q ? [...a, text] : a));
     this.lastAction = 'chunk';
     this.set({ answers });
-    this.log('dictation_chunk', { text, confidence: conf ? Number(conf.toFixed(2)) : null }, q);
+    this.log('dictation_chunk', { text, confidence: conf ? Number(conf.toFixed(2)) : null, ...extra }, q);
   }
 
   startAnswer() {

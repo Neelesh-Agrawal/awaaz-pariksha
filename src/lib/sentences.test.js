@@ -15,3 +15,12 @@ describe('pauses and short words', () => {
     expect(findWords('they use sunlite', 'sunlight')).toMatchObject({ start: 2 });
   });
 });
+
+import { doubtfulWords } from './sentences.js';
+describe('doubtful words', () => {
+  it('flags words the other guesses heard differently, and nothing when they agree', () => {
+    expect(doubtfulWords('leaves have cloro fill', ['leaves have cloro fill', 'leaves have chlorophyll'])).toEqual({ words: ['cloro', 'fill'], heardAs: ['chlorophyll'] });
+    expect(doubtfulWords('plants make food', ['plants make food'])).toBe(null);
+    expect(doubtfulWords('plants make food', ['plants make food', 'plants make food'])).toBe(null);
+  });
+});

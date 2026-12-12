@@ -157,3 +157,12 @@ a.ui-row:hover .ui-row-title { color: var(--brand); text-decoration: underline; 
 .ui-status li.warn { color: var(--amber); font-weight: 700; }
 .ui-status li.warn::before { background: var(--amber); }
 .ui-page:has(.ui-dock) .ui-status { padding-bottom: 84px; }
+
+/* signed receipt */
+.ui-receipt { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--paper); display: grid; gap: 10px; width: 100%; }
+.ui-receipt.is-valid { border-color: color-mix(in srgb, var(--green) 35%, var(--line)); }
+.ui-receipt.is-invalid { border-color: var(--amber); background: var(--amber-bg); }
+.ui-receipt-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ui-receipt dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; }
+.ui-receipt dt { font-size: .76rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.ui-receipt dd { margin: 2px 0 0; font-weight: 700; }

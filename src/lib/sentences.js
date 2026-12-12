@@ -227,3 +227,25 @@ export function shouldJoin(prev, next) {
   if (!a || !b || /[.?!।॥\n¶]$/u.test(a) || /\n$/.test(prev)) return false;
   return OPEN_END.test(a) || CARRY_ON.test(b);
 }
+
+/**
+ * Words the recogniser was unsure of: words in its best guess that its other guesses heard
+ * differently. Returns { words: [...], heardAs: [...] } (at most 4 words), or null. Nothing is
+ * changed in the answer; this only tells the teacher where to listen.
+ */
+export function doubtfulWords(text, alts = []) {
+  const norm = (w) => String(w).toLowerCase().replace(/[^\p{L}\p{N}']/gu, '');
+  const top = String(text || '').split(/\s+/).filter(Boolean);
+  const others = (alts || []).slice(1).map((a) => String(a || '').trim()).filter((a) => a && a !== String(text).trim());
+  if (!top.length || !others.length) return null;
+  const words = [];
+  const heardAs = new Set();
+  for (const alt of others) {
+    const have = new Set(alt.split(/\s+/).map(norm));
+    const mine = new Set(top.map(norm));
+    for (const w of top) if (norm(w).length > 1 && !have.has(norm(w)) && !words.includes(w)) words.push(w);
+    for (const w of alt.split(/\s+/)) if (norm(w).length > 1 && !mine.has(norm(w))) heardAs.add(w);
+  }
+  if (!words.length) return null;
+  return { words: words.slice(0, 4), heardAs: [...heardAs].slice(0, 4) };
+}

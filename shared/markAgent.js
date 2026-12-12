@@ -69,11 +69,12 @@ export function toMark(questions, answers) {
     .filter(({ q, answer }) => q.type !== 'mcq' && (q.rubric || []).length && answer);
 }
 
-export function buildMarkPrompt({ questions, answers, subject = '', language = 'en-IN' }) {
+export function buildMarkPrompt({ questions, answers, subject = '', language = 'en-IN', doubts = [] }) {
   const items = toMark(questions, answers);
   const system = [
     'You suggest marks for a school test taken by a blind student who answered by voice.',
     'The answer text came from speech recognition, so ignore spelling, grammar, filler words, repeated words and words that sound alike (for example "sell" for "cell") when the meaning is clear.',
+    '"unsure_words" lists words the speech recogniser was unsure of, with what else it heard. If the other hearing fits the meaning, treat it as what the student said.',
     'Mark each marking point on its own. Give marks only for what the answer actually says. Do not reward what the student might have meant but did not say.',
     'For every point with marks above 0, "evidence" must be copied word for word from the student answer: a short exact quote of 2 to 15 words. Never write evidence in your own words. If the point is not met, awarded is 0 and evidence is "".',
     'Partial marks are allowed in steps of 0.5, never above the marks for that point.',
@@ -88,6 +89,8 @@ export function buildMarkPrompt({ questions, answers, subject = '', language = '
       marking_points: (q.rubric || []).map((r, k) => ({ index: k, point: r.point, marks: Number(r.marks) || 0 })),
       model_answer: q.model_answer || '',
       student_answer: answer,
+      // Words the speech recogniser was unsure of, and what else it heard. A likely recognition slip.
+      unsure_words: doubts.filter((d) => d.q === i + 1).flatMap((d) => d.words.map((w) => ({ word: w, also_heard: d.heardAs }))).slice(0, 8),
     })),
   });
   return { system, user, count: items.length };

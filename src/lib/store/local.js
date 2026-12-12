@@ -201,6 +201,9 @@ export function createLocalStore(storage = globalThis.localStorage) {
     async audioBlob(path) {
       return getClip(path);
     },
+    async verifyReceipt() {
+      return null;
+    },
     async cleanupAudio() {
       return 0;
     },

@@ -25,6 +25,11 @@ const clean = (body) => {
     })),
     answers: (Array.isArray(body?.answers) ? body.answers : []).map((a) => String(a || '').slice(0, 6000)),
     choices: Array.isArray(body?.choices) ? body.choices : [],
+    doubts: (Array.isArray(body?.doubts) ? body.doubts : []).slice(0, 80).map((d) => ({
+      q: Number(d?.q) || 0,
+      words: (Array.isArray(d?.words) ? d.words : []).slice(0, 4).map((w) => String(w).slice(0, 40)),
+      heardAs: (Array.isArray(d?.heardAs) ? d.heardAs : []).slice(0, 4).map((w) => String(w).slice(0, 40)),
+    })),
     subject: String(body?.subject || '').slice(0, 80),
     language: String(body?.language || 'en-IN').slice(0, 10),
   };

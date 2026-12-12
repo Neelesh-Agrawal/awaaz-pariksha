@@ -78,3 +78,4 @@
 .s-lang button { border: 0; background: transparent; padding: 4px 10px; border-radius: 999px; font-weight: 700; font-size: .85rem; color: var(--ink-2); cursor: pointer; min-height: 30px; }
 .s-lang button[aria-pressed='true'] { background: var(--brand); color: #fff; }
 .s-consent { font-size: .92rem; color: var(--ink-2); padding: 8px 12px; border-left: 3px solid var(--recording); background: var(--recording-bg); border-radius: 6px; }
+.s-receipt-wait { margin-top: 14px; }
