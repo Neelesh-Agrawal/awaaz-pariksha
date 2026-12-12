@@ -1,14 +1,60 @@
 # Awaaz Pariksha (आवाज़ परीक्षा · ஆவாஸ் பரீக்ஷா)
 
-A voice-first **practice** exam app for blind and low-vision students in India. Students hear each question, answer by voice (written answers are dictated; multiple-choice questions are answered by picking an option and then locking it), hear it read back and fix it by naming words ("change biogas to biofuel", "delete under"), mark questions for review, submit, and print an answer sheet. They don't need sight, typing or a human scribe to do any of this.
+Voice exams for blind and low-vision students in India, from the teacher's question paper to the student's published marks. The student hears each question, answers by voice, hears the answer read back, fixes words by naming them, and submits. The answer is kept exactly as spoken: no AI or scribe changes it.
 
-> **This is not an officially approved examination platform.** It is a practice prototype.
+> For school tests and practice. Not an officially approved board examination platform.
 
-**Testing:** see [TESTING.md](TESTING.md).
+**Live:** https://awaaz-pariksha.vercel.app (use Google Chrome and headphones) · **About:** [/#/about](https://awaaz-pariksha.vercel.app/#/about) · **Demo video (v1):** https://youtu.be/TOlTdddZ960 · **Testing:** [TESTING.md](TESTING.md)
 
-**Quick start:** `docker compose up`, then open http://localhost:8080 in Google Chrome. No keys needed; the optional AI helper is described under [Environment variables](#environment-variables). Live: https://awaaz-pariksha.vercel.app · Demo video: https://youtu.be/TOlTdddZ960
+## Try it in two minutes
 
-## How a student uses it (v1, agreed in [PLAN.md](PLAN.md))
+1. Open **https://awaaz-pariksha.vercel.app/#/teacher** and press **Open the demo school**. No account is needed; the demo is saved in your browser only.
+2. Look around the **Classes · Tests · Results · Analytics** tabs. Open the test to see the questions, marking points and code **427 913**.
+3. Switch to **Student** (top right). Type or say the code, then a name from the class (for example *Riya Sharma* or *roll 14*), and answer.
+4. Back as the teacher, open **Results**, press **Suggest marks with AI**, check each mark, approve, and **Publish results**. The student hears them in **My results**.
+
+Everything works by click and by voice, on both sides.
+
+## What it does
+
+| Teacher | Student |
+|---|---|
+| Classes with class lists (paste from a spreadsheet) | Join by voice: 6-digit test code, then name, then "Roll 14, Riya Sharma. Is that you?" |
+| **AI-drafted papers** from the chapters, answerable by voice, with marking points. The teacher edits, approves and publishes a code. Questions that need eyes are flagged | Hear each question; speak the answer; "Awaaz, read my answer"; "change carbon to CO2"; undo; submit |
+| **AI mark suggestions with evidence**: for each marking point the AI must quote the student's own words; code rejects quotes that are not in the answer. The teacher accepts or changes every mark | A **seal code** at submit proves what was sent |
+| Listen to the **student's own voice** for any sentence; each recording is checked against its sealed hash | **My results**: marks and feedback, shown and read aloud |
+| Results per test; analytics by question; "teach again: most missed marking points" | English or Hindi spoken guide on the home screen |
+| Voice commands: "open class 8 B", "publish this test", "how did the class do" | Practice paper with no marks and nothing sent |
+
+## Why it can be trusted
+
+- **Verbatim answers.** The words are never rewritten. Filler sounds are shown struck through, not deleted.
+- **Tamper-evident log.** Every save, recording and submit is an event chained by SHA-256 in the database. Events cannot be updated or deleted (database triggers), and nothing can be added after submit.
+- **Recordings.** Each stretch of dictation is recorded, hashed and sealed into the log. Recordings are deleted after 30 days; their hashes stay.
+- **Hard limits.** Time is kept on the server, with compensatory time of 20 minutes per hour (minimum 5, in multiples of 5). The exam stops at time up, and a submitted test cannot be taken again.
+- **Human in the loop.** AI drafts and suggests; the teacher decides and publishes. Students see nothing until results are published.
+- **Fallbacks, shown on screen:**
+  - **No AI key:** instructions use the rules, papers are uploaded or typed, and multiple choice is still marked.
+  - **Offline:** answers are kept on the device and sent when the connection returns.
+  - **No speech recognition:** keys and clicks.
+
+## Architecture
+
+- **Browser:** React 18 and Vite. Speech in and out uses the Web Speech API. The exam engine is a state machine (`src/lib/engine.js`) that runs offline.
+- **Data:** Supabase (Postgres in Mumbai).
+  - Row-level security by school.
+  - Students never sign in: they call security-definer functions that check a per-attempt token (`supabase/student_functions.sql`).
+  - Marking: `supabase/marking.sql`. Recording: `supabase/audio.sql`.
+- **AI:** Groq, called from the server only, with keys never in the browser.
+  - `/api/intent`: gpt-oss-20b, for instructions the rules miss.
+  - `/api/paper`: gpt-oss-120b, for paper drafts.
+  - `/api/mark`: gpt-oss-120b, for mark suggestions.
+  - Every reply is strict JSON, checked by code, with a backup model when the first is busy.
+- **Without Supabase settings** the app runs in one-browser mode with the same features, which is how the demo school works.
+
+Tests: `npm test` (250).
+
+## The exam itself: how a student answers (v1, agreed in [PLAN.md](PLAN.md))
 
 There is **one thing to remember**:
 
@@ -86,7 +132,7 @@ The student can't see the screen, but an invigilator, parent or teacher can. One
 | Editing | violet | swells with the voice |
 | Paused · Submitted · Mic problem | grey · green · red | still |
 
-The orb reads the loudness of the voice from a separate microphone stream with the Web Audio API, only to draw it; nothing is recorded. On Android Chrome, which cannot share the microphone with speech recognition, it pulses when words are recognised instead.
+The orb reads the loudness of the voice from a separate microphone stream with the Web Audio API, only to draw it. In practice nothing is recorded; in a joined test the answer is recorded and sealed as described above, and the student is told before the test opens. On Android Chrome, which cannot share the microphone with speech recognition, it pulses when words are recognised instead.
 
 ## Multiple choice: pick first, lock when sure
 
@@ -173,6 +219,8 @@ All are optional. With none set, the whole app works; the AI helper shows "key n
 | `XAI_API_KEY` | not set | Use an xAI Grok key instead of Groq |
 | `XAI_MODEL` | `grok-3-mini` | xAI model |
 | `PORT` | `80` inside the container | Port of the Node server; Compose maps it to 8080 |
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | not set | The school database (public URL and publishable key; access is controlled by row-level security). Without them the app runs in one-browser mode |
+| `GROQ_PAPER_MODEL`, `GROQ_MARK_MODEL` | `openai/gpt-oss-120b` | Models for paper drafts and mark suggestions (backup: `openai/gpt-oss-20b`) |
 
 To set them for Docker, copy `.env.example` to `.env` and fill it in; `docker compose up` reads it. On Vercel, add them under Project → Settings → Environment Variables.
 
