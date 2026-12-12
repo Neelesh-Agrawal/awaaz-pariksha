@@ -1,0 +1,53 @@
+/* About page. Same booklet identity: navy, paper, a thin red margin, Domine headings. */
+.lp { background: var(--bg); }
+.lp-wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 20px; }
+
+.lp-hero { background: var(--brand); color: #fff; padding: 56px 0 64px; }
+.lp-hero-in { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 44px; align-items: center; }
+.lp-kicker { font-size: .82rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #f6c27a; margin-bottom: 12px; }
+.lp-hero h1 { font-size: clamp(1.9rem, 4.4vw, 3rem); line-height: 1.12; color: #fff; }
+.lp-lead { margin-top: 16px; font-size: 1.1rem; line-height: 1.6; color: rgba(255, 255, 255, .86); max-width: 56ch; }
+.lp-cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.lp-hero .btn:not(.primary) { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .5); }
+.lp-hero .btn:not(.primary):hover { background: rgba(255, 255, 255, .08); }
+.lp-hero .btn.primary { background: #fff; color: var(--brand); border-color: #fff; }
+.lp-hero .btn.primary:hover:not(:disabled) { background: #f1f2f8; border-color: #f1f2f8; }
+.lp-note { margin-top: 12px; font-size: .9rem; color: rgba(255, 255, 255, .7); }
+
+/* the answer sheet in the hero */
+.lp-sheet { margin: 0; position: relative; background: var(--paper); color: var(--ink); border-radius: 14px; padding: 22px 22px 20px 54px; box-shadow: 0 24px 60px -24px rgba(0, 0, 0, .5);
+  background-image: linear-gradient(to right, transparent 34px, color-mix(in srgb, var(--margin) 70%, transparent) 34px, color-mix(in srgb, var(--margin) 70%, transparent) 35.5px, transparent 35.5px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 33px, var(--rule) 33px, var(--rule) 34px);
+  line-height: 34px; transform: rotate(-1deg); }
+.lp-sheet figcaption { font-weight: 700; font-family: var(--serif); }
+.lp-sheet p { font-size: 1.05rem; }
+.lp-filler { color: var(--ink-3); text-decoration: line-through; }
+.lp-sheet ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; line-height: 1.4; }
+.lp-tag { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .82rem; font-weight: 700; border: 1px solid; }
+.lp-tag.rec { color: var(--recording-ink); background: var(--recording-bg); border-color: color-mix(in srgb, var(--recording) 30%, transparent); }
+.lp-tag.seal { color: var(--green); background: var(--green-bg); border-color: color-mix(in srgb, var(--green) 30%, transparent); }
+.lp-tag.ai { color: var(--amber); background: var(--amber-bg); border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
+
+.lp-band { padding-top: 56px; }
+.lp-band h2, .lp-final h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); margin-bottom: 20px; }
+.lp-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.lp-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.lp-grid3 > div, .lp-grid2 > div { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+.lp h3 { font-size: 1.08rem; margin-bottom: 6px; }
+.lp-grid3 p, .lp-grid2 p, .lp-steps p { color: var(--ink-2); }
+
+.lp-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; counter-reset: s; }
+.lp-steps li { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.lp-num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; font-weight: 700; font-family: var(--serif); margin-bottom: 12px; }
+
+.lp-final { padding: 56px 20px 64px; text-align: center; }
+.lp-final p { color: var(--ink-2); max-width: 60ch; margin: 0 auto; }
+.lp-final .lp-cta { justify-content: center; }
+.lp-foot { border-top: 1px solid var(--line); background: var(--paper); padding: 20px 0; font-size: .9rem; }
+.lp-foot p + p { margin-top: 4px; }
+
+@media (max-width: 860px) {
+  .lp-hero-in, .lp-grid3, .lp-grid2, .lp-steps { grid-template-columns: 1fr; }
+  .lp-sheet { transform: none; }
+  .lp-hero { padding: 36px 0 44px; }
+}

@@ -22,7 +22,7 @@ export function Masthead({ area, children }) {
   return (
     <header className="ui-mast">
       <div className="ui-mast-in">
-        <a className="ui-brand" href={area === 'teacher' ? '#/teacher' : '#/'}>
+        <a className="ui-brand" href={area === 'teacher' ? '#/teacher' : area === 'about' ? '#/about' : '#/'}>
           <BrandMark />
           <span className="ui-brand-name">Awaaz Pariksha</span>
           <span className="ui-brand-hi" lang="hi">आवाज़ परीक्षा</span>
@@ -32,6 +32,7 @@ export function Masthead({ area, children }) {
           <nav className="ui-switch" aria-label="Switch app">
             <a href="#/" aria-current={area === 'student' ? 'page' : undefined}>Student</a>
             <a href="#/teacher" aria-current={area === 'teacher' ? 'page' : undefined}>Teacher</a>
+            <a href="#/about" aria-current={area === 'about' ? 'page' : undefined}>About</a>
           </nav>
         </div>
       </div>

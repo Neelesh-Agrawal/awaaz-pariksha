@@ -13,6 +13,7 @@ import './App.css';
 //   #/teacher…   teacher dashboard
 //   #/exam       a joined test (the exam engine, with online saving)
 //   #/practice   the built-in practice paper (the exam engine, offline)
+//   #/about      what Awaaz Pariksha is, for schools, mentors and judges
 //   anything else  the student home: Take test, Practice, My results
 // Moving between them reloads the page, so the exam's speech engine starts and stops cleanly.
 // No StrictMode: the speech engine is a long-lived singleton with browser side effects.
@@ -21,6 +22,7 @@ const area = () => {
   if (h.startsWith('#/teacher')) return 'teacher';
   if (h.startsWith('#/exam')) return 'exam';
   if (h.startsWith('#/practice')) return 'practice';
+  if (h.startsWith('#/about')) return 'about';
   return 'home';
 };
 const atStart = area();
@@ -34,6 +36,7 @@ const pages = {
   exam: () => import('./App.jsx'),
   practice: () => import('./App.jsx'),
   home: () => import('./student/StudentHome.jsx'),
+  about: () => import('./about/Landing.jsx'),
 };
 const root = createRoot(document.getElementById('root'));
 pages[atStart]().then(({ default: Page }) => root.render(<Page />));
