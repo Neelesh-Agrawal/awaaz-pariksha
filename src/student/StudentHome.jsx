@@ -709,43 +709,7 @@ export default function StudentHome() {
         )}
 
         </div>
-        <aside className="s-side">
-          {tab === 'test' && (
-            <Section title="How it works" id="sec-how">
-              <ol className="s-how">
-                <li><strong>Hear each question.</strong> The app reads it aloud.</li>
-                <li><strong>Answer by speaking.</strong> Your words are written exactly as you say them.</li>
-                <li><strong>Check and fix.</strong> “Awaaz, read my answer”, or “change water to oxygen”.</li>
-                <li><strong>Submit.</strong> Say “submit”. Your answers are sealed and sent to your teacher.</li>
-              </ol>
-            </Section>
-          )}
-          {tab === 'practice' && (
-            <Section title="Things you can say" id="sec-say">
-              <ul className="s-say">
-                <li><q>Awaaz, read my answer</q></li>
-                <li><q>Change carbon dioxide to CO2</q></li>
-                <li><q>Awaaz, undo</q></li>
-                <li><q>Next question</q> · <q>Go to question 4</q></li>
-                <li><q>Read the options</q> · <q>Lock it</q></li>
-                <li><q>Time left</q> · <q>Where am I</q></li>
-              </ul>
-            </Section>
-          )}
-          {tab === 'results' && (
-            <Section title="About your results" id="sec-res">
-              <p className="s-help">Your teacher checks every answer. A computer suggests marks and quotes your own words; your teacher decides. Say “my results” any time to hear them.</p>
-            </Section>
-          )}
-          <Section title="For teachers and parents" id="sec-help">
-            <ul className="s-help-list">
-              <li><strong>Starting:</strong> press any key, or tap anywhere that is not a button. Browsers allow no sound before that first touch. After that, saying “Awaaz” wakes the voice guide.</li>
-              <li><strong>Joining:</strong> the student says the code (in parts is fine), their name, then “yes”. The test starts by itself.</li>
-              <li><strong>Any time:</strong> “practice”, “my results”, “Hindi”, “Tamil”, “English”. Escape stops speaking.</li>
-              <li><strong>During the test:</strong> “Awaaz, read my answer”, “change water to oxygen”, “Awaaz, undo”, “next question”, “submit”.</li>
-            </ul>
-          </Section>
-        </aside>
+        <Faq tab={tab} />
         </div>
       </main>
       <StatusBar
@@ -759,19 +723,64 @@ export default function StudentHome() {
   );
 }
 
-/** A section that shows all its information, and folds away with a clear Hide / Show button. */
-function Section({ title, id, children, startOpen = true }) {
-  const [open, setOpen] = useState(startOpen);
+const SAY = (
+  <ul className="s-say">
+    <li><q>Awaaz, read my answer</q></li>
+    <li><q>Change carbon dioxide to CO2</q></li>
+    <li><q>Awaaz, undo</q></li>
+    <li><q>Next question</q> · <q>Go to question 4</q></li>
+    <li><q>Read the options</q> · <q>Option B</q> · <q>Lock it</q></li>
+    <li><q>Time left</q> · <q>Where am I</q> · <q>Submit</q></li>
+  </ul>
+);
+const FAQ = {
+  how: ['How does a test work?', (
+    <ol className="s-how">
+      <li><strong>Hear each question.</strong> The app reads it aloud.</li>
+      <li><strong>Answer by speaking.</strong> Your words are written exactly as you say them.</li>
+      <li><strong>Check and fix.</strong> “Awaaz, read my answer”, or “change water to oxygen”.</li>
+      <li><strong>Submit.</strong> Say “submit”, then “yes”. Your answers are sealed and sent to your teacher.</li>
+    </ol>
+  )],
+  say: ['What can I say during a test?', SAY],
+  fix: ['I said a wrong word. How do I fix it?', <p>Say “Awaaz”, then the change: “change water to oxygen”, “delete the word green”, or “undo”. The app reads the new sentence back so you know it worked.</p>],
+  start: ['How does a student start without seeing the screen?', <p>Press any key, or tap anywhere that is not a button: browsers allow no sound before that first touch. Then the student says the test code (in parts is fine), their name, and “yes”. The test starts by itself. After that, saying “Awaaz” wakes the voice guide.</p>],
+  lang: ['Which languages can I use?', <p>English, Hindi or Tamil: say the language’s name at any time. The app switches only if this device has a voice for it, so nobody is left in silence. Hinglish is kept exactly as you say it.</p>],
+  change: ['Does the computer change my answer?', <p>Never. Your words are kept exactly as spoken, and every answer, fix and choice is sealed in a record that can’t be edited. A computer may suggest marks, but your teacher decides each one.</p>],
+  practice: ['Is practice marked?', <p>No. Practice has no marks and no time limit, and nothing is sent to anyone. It is the best way to learn the voice commands before a test.</p>],
+  results: ['How are my marks decided, and when do I get them?', <p>Your teacher checks every answer. A computer suggests marks and quotes your own words; your teacher decides. Your marks come here after your teacher publishes them. Say “my results” any time to hear them.</p>],
+  noise: ['It is noisy here. What helps?', <p>A headset with a microphone close to your mouth. The app hears everyone near the microphone, so in a busy room a headset makes the biggest difference.</p>],
+};
+const FAQ_ORDER = {
+  test: ['how', 'start', 'say', 'fix', 'lang', 'change', 'noise'],
+  practice: ['practice', 'say', 'fix', 'lang', 'noise'],
+  results: ['results', 'change', 'start', 'lang'],
+};
+
+/** Questions and answers under the main task: one opens at a time, each with a clear + / −. */
+function Faq({ tab }) {
+  const keys = FAQ_ORDER[tab] || FAQ_ORDER.test;
+  const [open, setOpen] = useState(null);
   return (
-    <section className={`s-section${open ? ' is-open' : ''}`} aria-labelledby={`${id}-h`}>
-      <div className="s-section-head">
-        <h2 id={`${id}-h`}>{title}</h2>
-        <button type="button" className="s-section-toggle" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen(!open)}>
-          {open ? 'Hide' : 'Show'}
-          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
+    <section className="s-faq" aria-labelledby="faq-h">
+      <h2 id="faq-h">Questions students, teachers and parents ask</h2>
+      <div className="s-faq-list">
+        {keys.map((k) => {
+          const [q, a] = FAQ[k];
+          const on = open === k;
+          return (
+            <div key={k} className={`s-faq-item${on ? ' is-open' : ''}`}>
+              <h3>
+                <button type="button" aria-expanded={on} aria-controls={`faq-${k}`} id={`faq-${k}-q`} onClick={() => setOpen(on ? null : k)}>
+                  <span>{q}</span>
+                  <span className="s-faq-sign" aria-hidden="true">{on ? '−' : '+'}</span>
+                </button>
+              </h3>
+              {on && <div className="s-faq-a" id={`faq-${k}`} role="region" aria-labelledby={`faq-${k}-q`}>{a}</div>}
+            </div>
+          );
+        })}
       </div>
-      {open && <div className="s-section-body" id={`${id}-body`}>{children}</div>}
     </section>
   );
 }
