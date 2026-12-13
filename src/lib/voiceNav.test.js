@@ -16,6 +16,10 @@ describe('studentChoice', () => {
     expect(studentChoice('practice')).toBe('practice');
     expect(studentChoice('number two')).toBe('practice');
     expect(studentChoice('अभ्यास')).toBe('practice');
+    expect(studentChoice('பயிற்சி')).toBe('practice');
+    expect(studentChoice('டெஸ்ட்')).toBe('test');
+    expect(studentChoice('என் ரிசல்ட்')).toBe('results');
+    expect(studentChoice('மதிப்பெண்கள்')).toBe('results');
     expect(studentChoice('my results')).toBe('results');
     expect(studentChoice('what are my marks')).toBe('results');
     expect(studentChoice('hello')).toBe(null);

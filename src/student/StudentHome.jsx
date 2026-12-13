@@ -44,7 +44,8 @@ export default function StudentHome() {
   const [papers, setPapers] = useState([]);
   const [lang, setLang] = useState(() => {
     try {
-      return localStorage.getItem(LANG_KEY) === 'hi-IN' ? 'hi-IN' : 'en-IN';
+      const l = localStorage.getItem(LANG_KEY);
+      return l === 'hi-IN' || l === 'ta-IN' ? l : 'en-IN';
     } catch {
       return 'en-IN';
     }
@@ -156,7 +157,7 @@ export default function StudentHome() {
   /** Words that work at any point: change language, go to practice or results. */
   const anywhere = async (t, id) => {
     const l = parseLanguage(t);
-    if ((l === 'hi-IN' || l === 'en-IN') && t.split(/\s+/).length <= 3) {
+    if (HOME_PROMPTS[l] && t.split(/\s+/).length <= 3) {
       if (l !== langRef.current) switchLang(l);
       await say(P().switched, id);
       return 'again';
@@ -506,6 +507,7 @@ export default function StudentHome() {
             <div className="s-lang" role="group" aria-label="Spoken language">
               <button type="button" aria-pressed={lang === 'en-IN'} onClick={() => { quiet(); switchLang('en-IN'); }}>English</button>
               <button type="button" lang="hi" aria-pressed={lang === 'hi-IN'} onClick={() => { quiet(); switchLang('hi-IN'); }}>हिंदी</button>
+              <button type="button" lang="ta" aria-pressed={lang === 'ta-IN'} onClick={() => { quiet(); switchLang('ta-IN'); }}>தமிழ்</button>
             </div>
             <MicButton state={voice} onClick={micClick} label="Voice" />
           </div>
@@ -708,7 +710,7 @@ export default function StudentHome() {
             <ul className="s-help-list">
               <li><strong>Starting:</strong> press any key, or tap anywhere that is not a button. Browsers allow no sound before that first touch. After that, saying “Awaaz” wakes the voice guide.</li>
               <li><strong>Joining:</strong> the student says the code (in parts is fine), their name, then “yes”. The test starts by itself.</li>
-              <li><strong>Any time:</strong> “practice”, “my results”, “Hindi”, “English”. Escape stops speaking.</li>
+              <li><strong>Any time:</strong> “practice”, “my results”, “Hindi”, “Tamil”, “English”. Escape stops speaking.</li>
               <li><strong>During the test:</strong> “Awaaz, read my answer”, “change water to oxygen”, “Awaaz, undo”, “next question”, “submit”.</li>
             </ul>
           </Section>

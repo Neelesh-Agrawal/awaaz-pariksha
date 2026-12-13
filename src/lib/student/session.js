@@ -273,19 +273,20 @@ export function secondsLeft({ started_at, server_now, total_minutes }, now = Dat
 }
 
 /** Turns spoken digits ("four two seven nine one three", "427 913") into a 6-digit code, or ''. */
-const DIGIT_WORDS = { zero: '0', oh: '0', o: '0', one: '1', two: '2', to: '2', too: '2', three: '3', four: '4', for: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ek: '1', do: '2', teen: '3', char: '4', chaar: '4', paanch: '5', panch: '5', chhe: '6', che: '6', saat: '7', aath: '8', nau: '9', shunya: '0', 'एक': '1', 'दो': '2', 'तीन': '3', 'चार': '4', 'पांच': '5', 'पाँच': '5', 'छह': '6', 'छः': '6', 'सात': '7', 'आठ': '8', 'नौ': '9', 'शून्य': '0' };
+const DIGIT_WORDS = { zero: '0', oh: '0', o: '0', one: '1', two: '2', to: '2', too: '2', three: '3', four: '4', for: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ek: '1', do: '2', teen: '3', char: '4', chaar: '4', paanch: '5', panch: '5', chhe: '6', che: '6', saat: '7', aath: '8', nau: '9', shunya: '0', 'एक': '1', 'दो': '2', 'तीन': '3', 'चार': '4', 'पांच': '5', 'पाँच': '5', 'छह': '6', 'छः': '6', 'सात': '7', 'आठ': '8', 'नौ': '9', 'शून्य': '0', 'பூஜ்ஜியம்': '0', 'பூஜ்யம்': '0', 'ஒன்று': '1', 'ஒண்ணு': '1', 'ஒன்னு': '1', 'இரண்டு': '2', 'ரெண்டு': '2', 'மூன்று': '3', 'மூணு': '3', 'நான்கு': '4', 'நாலு': '4', 'ஐந்து': '5', 'அஞ்சு': '5', 'ஆறு': '6', 'ஏழு': '7', 'எட்டு': '8', 'ஒன்பது': '9' };
 /** Every digit said, in order: "four two seven", "427", "double four", "चार दो" → "427", "44", "42". */
 export function spokenDigits(text) {
   const words = String(text || '')
     .toLowerCase()
     .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
+    .replace(/[௦-௯]/g, (d) => String(d.charCodeAt(0) - 0xbe6))
     .replace(/(\d)/g, ' $1 ')
     .split(/[\s,.\-:;]+/)
     .filter(Boolean);
   let out = '';
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
-    const times = { double: 2, triple: 3, डबल: 2, ट्रिपल: 3 }[w];
+    const times = { double: 2, triple: 3, डबल: 2, ट्रिपल: 3, இரட்டை: 2, டபுள்: 2 }[w];
     if (times && i + 1 < words.length) {
       const d = /^\d$/.test(words[i + 1]) ? words[i + 1] : DIGIT_WORDS[words[i + 1]] || '';
       if (d) {

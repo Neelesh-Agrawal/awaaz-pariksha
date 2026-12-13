@@ -98,6 +98,25 @@ export const DEMO_QUESTIONS = [
   },
 ];
 
+// Hindi and Tamil versions of the backup paper, so the demo works in every language the student
+// home offers. (Teachers' own papers are translated by /api/translate when they publish.)
+export const DEMO_TRANSLATIONS = {
+  'hi-IN': [
+    { text: 'प्रकाश संश्लेषण (photosynthesis) क्या है? अपने शब्दों में समझाइए।', options: [] },
+    { text: 'पत्तियों को क्लोरोफिल (chlorophyll) की ज़रूरत क्यों होती है?', options: [] },
+    { text: 'एक पौधे को एक हफ़्ते तक अँधेरी अलमारी में रखा गया। उसके भोजन बनाने का क्या होगा, और क्यों?', options: [] },
+    { text: 'प्रकाश संश्लेषण के लिए पत्तियाँ हवा से कौन-सी गैस लेती हैं?', options: ['ऑक्सीजन', 'कार्बन डाइऑक्साइड', 'नाइट्रोजन', 'हाइड्रोजन'] },
+    { text: 'पौधों को उत्पादक (producers) क्यों कहा जाता है?', options: ['वे बहुत ऊँचे होते हैं', 'वे अपना भोजन खुद बनाते हैं', 'वे कई साल तक जीते हैं', 'उन्हें बहुत पानी चाहिए'] },
+  ],
+  'ta-IN': [
+    { text: 'ஒளிச்சேர்க்கை (photosynthesis) என்றால் என்ன? உங்கள் சொந்த வார்த்தைகளில் விளக்குங்கள்.', options: [] },
+    { text: 'இலைகளுக்கு பச்சையம் (chlorophyll) ஏன் தேவை?', options: [] },
+    { text: 'ஒரு செடி ஒரு வாரம் இருட்டான அலமாரியில் வைக்கப்படுகிறது. அதன் உணவு தயாரிப்புக்கு என்ன நடக்கும், ஏன்?', options: [] },
+    { text: 'ஒளிச்சேர்க்கைக்காக இலைகள் காற்றிலிருந்து எந்த வாயுவை எடுத்துக்கொள்கின்றன?', options: ['ஆக்ஸிஜன்', 'கார்பன் டை ஆக்சைடு', 'நைட்ரஜன்', 'ஹைட்ரஜன்'] },
+    { text: 'தாவரங்கள் ஏன் உற்பத்தியாளர்கள் (producers) என்று அழைக்கப்படுகின்றன?', options: ['அவை மிக உயரமாக வளர்கின்றன', 'அவை தங்கள் உணவைத் தாங்களே தயாரிக்கின்றன', 'அவை பல ஆண்டுகள் வாழ்கின்றன', 'அவற்றுக்கு நிறைய தண்ணீர் தேவை'] },
+  ],
+};
+
 /** Adds the demo class and the ready-made test, if they are not there yet. Returns what it made. */
 export async function seedDemo(store) {
   const classes = await store.listClasses();
@@ -122,8 +141,16 @@ export async function seedDemo(store) {
       total_marks: 20,
       source: 'typed',
       questions: DEMO_QUESTIONS,
+      translations: DEMO_TRANSLATIONS,
       warnings: [],
     });
+  } else if (!test.translations?.['ta-IN']) {
+    // Made before the translations existed: add them (only text, never questions or marks).
+    try {
+      test = await store.saveTest({ id: test.id, translations: DEMO_TRANSLATIONS });
+    } catch {
+      /* a published test may refuse edits: it still works in English */
+    }
   }
   const code = test.code || (await store.publishTest(test.id, DEMO_CODE));
   return { classId: cls.id, testId: test.id, code };

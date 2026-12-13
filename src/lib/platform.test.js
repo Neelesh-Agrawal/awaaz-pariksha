@@ -28,6 +28,11 @@ describe('class list', () => {
     expect(problems).toHaveLength(2);
     expect(problems[0]).toMatch(/appears twice/);
   });
+  it('skips a title and a header above the first student, as in a printed PDF', () => {
+    const { rows, problems } = parseClassList('Class 7 A - Student list\nRoll  Name\n1   Aarav Mehta\n2   Ananya Iyer\nJust a name');
+    expect(rows).toEqual([{ roll: '1', name: 'Aarav Mehta' }, { roll: '2', name: 'Ananya Iyer' }]);
+    expect(problems).toHaveLength(1);
+  });
   it('keeps letters in roll numbers, upper-cased', () => {
     expect(parseClassList('r103, Kavya Raman').rows).toEqual([{ roll: 'R103', name: 'Kavya Raman' }]);
   });

@@ -35,6 +35,12 @@ describe('spoken test code', () => {
     expect(spokenCode('चार दो सात नौ एक तीन')).toBe('427913');
     expect(spokenCode('४२७९१३')).toBe('427913');
   });
+  it('reads digits said in Tamil words, spoken forms and Tamil numerals', () => {
+    expect(spokenCode('நான்கு இரண்டு ஏழு ஒன்பது ஒன்று மூன்று')).toBe('427913');
+    expect(spokenCode('நாலு ரெண்டு ஏழு ஒன்பது ஒண்ணு மூணு')).toBe('427913');
+    expect(spokenCode('இரட்டை நான்கு இரண்டு ஏழு ஒன்பது ஒன்று')).toBe('442791');
+    expect(spokenCode('௪௨௭௯௧௩')).toBe('427913');
+  });
   it('rejects anything that is not exactly 6 digits', () => {
     expect(spokenCode('four two seven')).toBe('');
     expect(spokenCode('hello')).toBe('');
