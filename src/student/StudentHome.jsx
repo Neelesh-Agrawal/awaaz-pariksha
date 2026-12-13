@@ -672,31 +672,34 @@ export default function StudentHome() {
                     const got = pub ? r.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0) : 0;
                     const max = pub ? r.questions.reduce((a, q) => a + (Number(q.max) || 0), 0) : 0;
                     return (
-                      <li key={h.attempt_id} className="s-res">
+                      <li key={h.attempt_id} className={`s-res s-report${pub ? ' is-pub' : ''}`}>
                         <div className="s-res-head">
-                          <div>
+                          {pub && <ScoreRing got={got} max={max} />}
+                          <div className="s-res-meta">
+                            <p className="s-res-k">Result</p>
                             <p className="s-res-title">{r?.title || h.title}</p>
                             <p className="s-help">{h.studentName}{h.roll ? ` · Roll ${h.roll}` : ''}{h.at ? ` · ${new Date(h.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
                           </div>
-                          {pub ? <p className="s-res-score"><strong>{fmtNum(got)}</strong> / {fmtNum(max)}</p>
+                          {pub ? <p className="s-res-score"><strong>{fmtNum(got)}</strong><span> / {fmtNum(max)}</span></p>
                             : <span className="ui-pill warn">{r?.status === 'not_submitted' ? 'Not submitted' : 'Waiting for marks'}</span>}
                         </div>
                         {pub && (
-                          <details className="s-more">
-                            <summary>Marks and feedback for each question</summary>
-                            <ol className="s-qmarks">
-                              {r.questions.map((q) => (
+                          <ol className="s-qmarks s-qbars" aria-label="Marks and feedback for each question">
+                            {r.questions.map((q) => {
+                              const pct = Number(q.max) ? Math.round((Number(q.marks) / Number(q.max)) * 100) : 0;
+                              return (
                                 <li key={q.question_no}>
                                   <div className="s-qm-head"><span>Question {q.question_no}</span><strong>{fmtNum(q.marks)} / {fmtNum(q.max)}</strong></div>
+                                  <div className={`s-bar${pct >= 75 ? ' is-good' : pct >= 40 ? ' is-mid' : ' is-low'}`} aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
                                   {q.feedback && <p className="s-qm-fb">{q.feedback}</p>}
                                 </li>
-                              ))}
-                            </ol>
-                          </details>
+                              );
+                            })}
+                          </ol>
                         )}
                         {h.receipt && (
-                          <details className="s-more">
-                            <summary>Submission receipt (for teachers and parents)</summary>
+                          <details className="s-more s-receipt-row">
+                            <summary><span className="s-seal" aria-hidden="true">✓</span> Sealed{h.receipt.seal ? ` · ${h.receipt.seal}` : ''} · receipt for teachers and parents</summary>
                             <Receipt receipt={h.receipt} verify={verifyReceipt} />
                           </details>
                         )}
@@ -722,6 +725,21 @@ export default function StudentHome() {
         ]}
       />
     </div>
+  );
+}
+
+/** A ring that fills to the share of marks, with the percentage in the middle. */
+function ScoreRing({ got, max }) {
+  const pct = max ? Math.max(0, Math.min(1, got / max)) : 0;
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg className="s-ring" width="76" height="76" viewBox="0 0 76 76" aria-hidden="true">
+      <circle cx="38" cy="38" r={r} fill="none" stroke="var(--line)" strokeWidth="7" />
+      <circle cx="38" cy="38" r={r} fill="none" stroke={pct >= 0.75 ? 'var(--green)' : pct >= 0.4 ? 'var(--brand)' : '#b8372b'} strokeWidth="7" strokeLinecap="round"
+        strokeDasharray={`${c * pct} ${c}`} transform="rotate(-90 38 38)" />
+      <text x="38" y="43" textAnchor="middle" fontSize="16" fontWeight="700" fill="var(--ink)">{Math.round(pct * 100)}%</text>
+    </svg>
   );
 }
 

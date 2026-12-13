@@ -272,7 +272,8 @@ export class ExamEngine {
   qSeg(i) {
     const q = this.questions[i] || {};
     if (q[this.lang]) return { text: q[this.lang], lang: this.lang };
-    if (q.text) return { text: q.text, lang: scriptLang(q.text) || this.state.setup.lang || this.answerLang };
+    // Read the text in its own script's voice; plain English text is always read in English.
+    if (q.text) return { text: q.text, lang: scriptLang(q.text) || (/[A-Za-z]/.test(q.text) ? 'en-IN' : this.state.setup.lang || this.answerLang) };
     return { text: q['en-IN'] || '', lang: 'en-IN' };
   }
   m(key, ...args) {
