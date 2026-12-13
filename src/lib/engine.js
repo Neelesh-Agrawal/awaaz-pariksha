@@ -5,7 +5,7 @@ import { parseCommand, parseCommandAlternatives, parseDictationCommand, parseLan
 import {
   getSentences, paragraphs, applySpokenPunctuation, isOnlyPunctuation,
   replaceSentence, deleteSentence, insertSentence, replaceWord,
-  wordsOf, findWords, findPhrase, replaceWordsAt, insertAfterWords, shouldJoin, doubtfulWords,
+  wordsOf, findWords, findPhrase, replaceWordsAt, insertAfterWords, shouldJoin, doubtfulWords, applySpelling, joinSpelled,
 } from './sentences.js';
 import { initEarcons, playEarcon, buzz } from './earcons.js';
 import { bumpLevel, startLevel } from './micLevel.js';
@@ -878,6 +878,29 @@ export class ExamEngine {
 
   addChunk(text, conf, alts = []) {
     const q = this.state.current;
+    // Spelled words ("their T H E R E"): join the letters; a sound-alike word just before is replaced
+    // by the one the student spelled. The student's own correction, logged for the teacher.
+    {
+      const cur0 = this.state.answers[q] || [];
+      const lastChunk = cur0.length ? String(cur0[cur0.length - 1]) : '';
+      const lastWord = (lastChunk.trim().match(/(\S+)\s*$/) || [])[1] || '';
+      const sp = applySpelling(text, lastWord);
+      if (sp.replacePrev) {
+        const bare = lastWord.replace(/[^\p{L}']/gu, '');
+        const fixedWord = lastWord.replace(bare, /^[A-Z]/.test(bare) ? sp.replacePrev[0].toUpperCase() + sp.replacePrev.slice(1) : sp.replacePrev);
+        const fixed = lastChunk.replace(/(\S+)(\s*)$/, `${fixedWord}$2`);
+        const answers = this.state.answers.map((a, i) => (i === q ? [...a.slice(0, -1), fixed] : a));
+        this.set({ answers });
+        this.log('spelled_word', { heard: bare, spelled: sp.replacePrev }, q);
+      }
+      if (sp.text !== String(text).trim()) this.log('spelled_word', { heard: String(text).trim(), kept: sp.text }, q);
+      text = sp.text;
+      if (sp.replacePrev && !String(text).trim()) {
+        this.set({ understood: 'Spelling: word fixed' });
+        this.earcon('tick');
+        return;
+      }
+    }
     // Where the recogniser was unsure: kept as heard, flagged for the teacher (never changed).
     const doubt = doubtfulWords(text, alts);
     const extra = doubt || (conf > 0 && conf < LOW_CONFIDENCE) ? { doubt: doubt || { words: [], heardAs: [] } } : {};
@@ -1854,6 +1877,8 @@ export class ExamEngine {
         return true;
       }
       case 'REPLACE_WORD': {
+        // "change their to t h e r e": spelled letters become the word.
+        cmd = { ...cmd, from: joinSpelled(cmd.from), to: joinSpelled(cmd.to) };
         const r = replaceWord(s.answers[q], cmd.from, cmd.to);
         if (r) {
           const prompt = this.m('confirmWord', cmd.from, cmd.to, r.index + 1, r.newSentence, r.count);

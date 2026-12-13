@@ -249,3 +249,120 @@ export function doubtfulWords(text, alts = []) {
   if (!words.length) return null;
   return { words: words.slice(0, 4), heardAs: [...heardAs].slice(0, 4) };
 }
+
+// ── Spelling a word: "there, t-h-e-r-e", "too T O O", "D N A" ──
+// Sound-alike words (there/their, too/to/two) are the recogniser's biggest guess. The student can
+// spell the word they mean: the letters are joined into that word, and if the word just before
+// sounds the same, the spelled one replaces it. This is the student's own correction, never the app's.
+const LETTER_NAMES = {
+  ay: 'a', eh: 'a', be: 'b', bee: 'b', see: 'c', sea: 'c', cee: 'c', si: 'c', dee: 'd', di: 'd', ee: 'e', ef: 'f', eff: 'f',
+  gee: 'g', jee: 'g', ji: 'g', aitch: 'h', aych: 'h', eye: 'i', aye: 'i', jay: 'j', kay: 'k', el: 'l', ell: 'l', em: 'm', en: 'n',
+  oh: 'o', owe: 'o', pee: 'p', pea: 'p', cue: 'q', queue: 'q', kyu: 'q', are: 'r', ar: 'r', es: 's', ess: 's', tee: 't', tea: 't', ti: 't',
+  you: 'u', yu: 'u', vee: 'v', ex: 'x', why: 'y', wai: 'y', zed: 'z', zee: 'z',
+};
+const SPELL_WORDS = /^(spelled|spelt|spelling|spell|that is|as in)$/i;
+
+/** A simple Soundex: words that sound alike (there/their, to/too/two) share a code. */
+export function soundsLike(a, b) {
+  const code = (w) => {
+    const s = String(w || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (!s) return '';
+    const map = { b: 1, f: 1, p: 1, v: 1, c: 2, g: 2, j: 2, k: 2, q: 2, s: 2, x: 2, z: 2, d: 3, t: 3, l: 4, m: 5, n: 5, r: 6 };
+    let out = s[0];
+    let last = map[s[0]] || 0;
+    for (const ch of s.slice(1)) {
+      const d = map[ch] || 0;
+      if (d && d !== last) out += d;
+      if (ch !== 'h' && ch !== 'w') last = d;
+    }
+    return (out + '000').slice(0, 4);
+  };
+  const ca = code(a);
+  return !!ca && ca === code(b);
+}
+
+/** Splits "t-h-e-r-e" / "T.H.E.R.E." into its letters; null if the token is not spelled letters. */
+const lettersOf = (tok) => {
+  const t = tok.replace(/^[("'“]+|[)"'”,;:!?]+$/g, '');
+  if (/^[a-z](?:[-.][a-z])+\.?$/i.test(t)) return t.replace(/[-.]/g, '').split('');
+  if (/^[a-z]\.?$/i.test(t)) return [t[0]];
+  return null;
+};
+
+/**
+ * Joins spelled letters in a dictated chunk. Returns { text, replacePrev }: replacePrev is the
+ * spelled word when the chunk starts with spelling that corrects the last word of the previous chunk.
+ */
+export function applySpelling(text, prevLastWord = '') {
+  const src = String(text || '');
+  // Nothing spelled (two single letters in a row, or "t-h-e-r-e"): leave the text exactly as it is.
+  if (!/(?:^|\s)[a-z]\.?\s+[a-z]\.?(?=\s|$|[,;:!?])|(?:^|\s)[a-z](?:[-.][a-z]){1,}\.?(?=\s|$|[,;:!?])/i.test(src)) return { text: src, replacePrev: null };
+  // Line by line, so paragraph breaks stay.
+  if (src.includes('\n')) {
+    let replacePrev = null;
+    const lines = src.split('\n').map((line, k) => {
+      const r = applySpelling(line, k === 0 ? prevLastWord : '');
+      if (k === 0) replacePrev = r.replacePrev;
+      return r.text;
+    });
+    return { text: lines.join('\n'), replacePrev };
+  }
+  const toks = src.split(/\s+/).filter(Boolean);
+  const out = [];
+  let replacePrev = null;
+  let i = 0;
+  while (i < toks.length) {
+    // A run: plain single letters (and letter names once two plain letters are in the run).
+    let j = i;
+    const letters = [];
+    let plain = 0;
+    while (j < toks.length) {
+      const l = lettersOf(toks[j]);
+      if (l) {
+        letters.push(...l);
+        plain += l.length > 1 ? 2 : 1;
+        j++;
+        continue;
+      }
+      const name = LETTER_NAMES[toks[j].toLowerCase().replace(/[^a-z]/g, '')];
+      if (name && (plain >= 2 || (j + 1 < toks.length && lettersOf(toks[j + 1])))) {
+        letters.push(name);
+        j++;
+        continue;
+      }
+      break;
+    }
+    if (letters.length >= 2 && plain >= 2) {
+      const upper = toks.slice(i, j).every((x) => x === x.toUpperCase());
+      const word = letters.join('').toLowerCase();
+      // Drop a "spelled" said just before the letters.
+      while (out.length && SPELL_WORDS.test(out[out.length - 1].replace(/[,(]/g, ''))) out.pop();
+      // A mark after the last letter ends the sentence, unless it is the dot of "T.H.E.R.E.".
+      const lastTok = toks[j - 1];
+      const dotted = /^[a-z](?:[-.][a-z])+\.?$/i.test(lastTok.replace(/[,;:!?]+$/, ''));
+      const tail = dotted ? (lastTok.match(/[,;:!?]+$/)?.[0] || '') : (lastTok.match(/[,.;:!?]+$/)?.[0] || '');
+      const prev = out.length ? out[out.length - 1] : null;
+      const prevBare = prev ? prev.replace(/[^\p{L}']/gu, '') : '';
+      if (prev && soundsLike(prevBare, word)) {
+        const cap = /^[A-Z]/.test(prevBare);
+        out[out.length - 1] = prev.replace(prevBare, cap ? word[0].toUpperCase() + word.slice(1) : word) + tail;
+      } else if (!prev && prevLastWord && soundsLike(prevLastWord.replace(/[^\p{L}']/gu, ''), word)) {
+        replacePrev = word;
+        if (tail) out.push(tail);
+      } else {
+        out.push((upper && letters.length <= 5 ? word.toUpperCase() : word) + tail);
+      }
+      i = j;
+      continue;
+    }
+    out.push(toks[i]);
+    i++;
+  }
+  return { text: out.join(' ').replace(/\s+([,.;:!?])/g, '$1'), replacePrev };
+}
+
+/** "t h e r e" / "t-h-e-r-e" as one word, for "change their to t h e r e". */
+export function joinSpelled(text) {
+  const r = applySpelling(text);
+  return r.text;
+}

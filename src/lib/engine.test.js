@@ -790,3 +790,17 @@ describe('AI helper for instructions the rules do not understand', () => {
     expect(e.state.prompt).toContain('did not understand');
   });
 });
+
+describe('spelling while answering', () => {
+  it('"their T H E R E" keeps the word the student spelled, in one breath or after a pause', async () => {
+    const { e, hear } = await setup();
+    await hear('English');
+    await hear('Start exam');
+    await hear('he was their T H E R E too');
+    expect(e.state.answers[0].join(' ')).toContain('he was there too');
+    await hear('and he went to');
+    await hear('T O O');
+    expect(e.state.answers[0].join(' ')).toMatch(/he went too\b/);
+    expect(e.state.log.some((l) => l.type === 'spelled_word')).toBe(true);
+  });
+});
