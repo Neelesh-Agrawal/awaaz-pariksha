@@ -160,3 +160,96 @@
 .lp-script .lp-line .lp-said { font-size: 1.05rem; }
 .lp-script .lp-line.is-student .lp-said { font-size: 1.2rem; }
 .lp-script .lp-who-tag { font-size: .74rem; }
+
+/* ══ v4 (finale): the website as a printed exam paper lying on a desk ══ */
+.ep { --desk: #efe9dd; --sheet: #fffdf8; background: var(--desk); }
+.ep-desk { padding: clamp(18px, 4vw, 56px) clamp(10px, 3vw, 40px) clamp(40px, 6vw, 80px); }
+.ep-paper { position: relative; max-width: 1120px; margin: 0 auto; background: var(--sheet); border-radius: 6px;
+  box-shadow: 0 1px 0 rgba(28, 42, 92, .06), 0 30px 70px -40px rgba(28, 42, 92, .45);
+  padding: clamp(28px, 5vw, 64px) clamp(20px, 5vw, 72px) clamp(28px, 5vw, 56px) clamp(56px, 9vw, 120px); overflow: hidden; }
+/* the red margin of the answer sheet */
+.ep-paper::before { content: ''; position: absolute; top: 0; bottom: 0; left: clamp(36px, 6vw, 84px); width: 2px; background: color-mix(in srgb, var(--redpen) 65%, transparent); }
+
+/* cover: a ruled box like the top of a real question paper */
+.ep-cover { border: 2px solid var(--ink); outline: 1px solid var(--ink); outline-offset: 4px; padding: clamp(20px, 3.5vw, 40px); margin: 6px 6px 0; }
+.ep-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--ink); }
+.ep-series { font-size: .8rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); margin: 6px 0 0; }
+.ep-roll { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ep-roll-l { font-size: .8rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.ep-roll-boxes { display: inline-flex; }
+.ep-roll-boxes span { width: 34px; height: 40px; border: 1.5px solid var(--ink); margin-left: -1.5px; display: grid; place-items: center;
+  font-family: var(--serif); font-size: 1.35rem; color: var(--brand); background: #fff; }
+.ep-roll-boxes span.on { animation: ep-in .25s ease-out; }
+@keyframes ep-in { from { color: transparent; background: color-mix(in srgb, var(--listening) 14%, #fff); } }
+.ep-roll-mic { font-size: .74rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px; min-width: 92px; }
+.ep-roll-mic::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.ep-roll-mic.is-live { color: var(--listening); }
+.ep-roll-mic.is-live::before { background: var(--listening); animation: ep-pulse 1s ease-in-out infinite; }
+@keyframes ep-pulse { 50% { transform: scale(1.6); opacity: .5; } }
+.ep-scripts { font-family: var(--serif); font-size: clamp(1.1rem, 2.2vw, 1.5rem); color: var(--ink-2); margin: 22px 0 4px; }
+.ep-cover h1 { font-size: clamp(2.8rem, 7.4vw, 5.8rem); line-height: 1; margin: 0 0 22px; letter-spacing: -.015em; }
+.ep-cover h1 em { font-style: italic; color: var(--brand); position: relative; }
+.ep-cover h1 em::after { content: ''; position: absolute; left: 2%; right: 4%; bottom: .04em; height: .08em; border-radius: 4px; background: var(--redpen); transform: rotate(-1.5deg); opacity: .85; }
+.ep-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 22px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.ep-meta div { padding: 12px 16px 12px 0; }
+.ep-meta div + div { padding-left: 16px; border-left: 1px solid var(--line-strong); }
+.ep-meta dt { font-size: .74rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.ep-meta dd { margin: 4px 0 0; font-family: var(--serif); font-size: 1.12rem; color: var(--ink); line-height: 1.35; }
+.ep-lead { font-size: clamp(1.06rem, 1.5vw, 1.2rem); line-height: 1.7; color: var(--ink-2); max-width: 62ch; margin: 0; }
+
+/* general instructions: the "how it works", the way every paper begins */
+.ep-instr { margin: clamp(32px, 5vw, 56px) 0 0; }
+.ep-instr h2 { font-family: var(--font); font-size: .9rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--ink); margin: 0 0 14px; text-align: center; }
+.ep-instr ol { margin: 0 auto; padding: 0; list-style: none; counter-reset: ins; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 40px; max-width: 920px; }
+.ep-instr li { counter-increment: ins; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; line-height: 1.6; color: var(--ink-2); }
+.ep-instr li::before { content: '(' counter(ins, lower-roman) ')'; font-family: var(--serif); color: var(--redpen); }
+.ep-instr q { font-style: italic; color: var(--ink); quotes: '“' '”'; }
+
+/* sections and questions: marks in brackets at the right, the number in the margin */
+.ep-sec { position: relative; padding: clamp(36px, 5vw, 60px) 0 0; }
+.ep-sec-label { display: flex; align-items: center; gap: 14px; font-size: .78rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 18px; }
+.ep-sec-label::before, .ep-sec-label::after { content: ''; flex: 1; height: 1px; background: var(--line-strong); }
+.ep-q { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: baseline; position: relative; }
+.ep-qn { position: absolute; left: calc(-1 * clamp(44px, 7.4vw, 96px)); width: clamp(28px, 5vw, 60px); text-align: right; font-family: var(--serif); font-size: 1.4rem; color: var(--redpen); top: .2em; }
+.ep-q h2 { font-size: clamp(1.7rem, 3.6vw, 2.6rem); line-height: 1.15; margin: 0; }
+.ep-mk { font-family: var(--serif); font-size: 1.2rem; color: var(--ink-3); white-space: nowrap; }
+.ep-ans { font-size: clamp(1.06rem, 1.6vw, 1.22rem); line-height: 1.75; color: var(--ink-2); max-width: 64ch; margin: 16px 0 0; }
+.ep-ans u, .ep .lp-answer u { text-decoration-color: var(--redpen); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.ep .lp-facts { margin-top: 30px; padding-top: 22px; border-top: 1px dashed var(--line-strong); }
+.ep-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 52px); align-items: start; margin-top: 22px; }
+.ep-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 18px; counter-reset: st; }
+.ep-steps li { counter-increment: st; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; line-height: 1.65; color: var(--ink-2); }
+.ep-steps li::before { content: counter(st, lower-alpha) ')'; font-family: var(--serif); font-size: 1.25rem; color: var(--brand); }
+.ep-steps strong { color: var(--ink); }
+.ep-ticks { margin-top: 22px !important; max-width: none !important; grid-template-columns: 1fr 1fr; gap: 22px 36px !important; }
+.ep .lp-who { margin-top: 22px; }
+.ep .lp-pilot .lp-answer { margin-top: 14px; }
+
+/* the voice band: the one dark moment on the page, edge to edge of the sheet */
+.ep-band { margin: clamp(40px, 6vw, 72px) calc(-1 * clamp(20px, 5vw, 72px)) 0 calc(-1 * clamp(56px, 9vw, 120px)); padding: clamp(36px, 5vw, 64px) clamp(20px, 5vw, 72px) clamp(36px, 5vw, 64px) clamp(56px, 9vw, 120px);
+  background: var(--brand); color: #fff; position: relative; z-index: 1; }
+.ep-band-k { font-size: .78rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #f4b8b0; margin: 0 0 10px; }
+.ep-band h2 { color: #fff; font-size: clamp(1.8rem, 3.8vw, 2.8rem); line-height: 1.12; margin: 0 0 28px; max-width: 22ch; }
+.ep-band-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: clamp(24px, 4vw, 56px); align-items: start; }
+.ep-band .lp-dict { color: var(--ink); }
+.ep-band .lp-script { margin: 0; }
+.ep-band .lp-who-tag { color: #aeb6d6; }
+.ep-band .lp-line.is-student .lp-who-tag { color: #f4b8b0; }
+.ep-band .lp-line.is-app .lp-said { color: #d9ddec; }
+.ep-band .lp-line.is-student .lp-said { color: #fff; }
+
+.ep-end { text-align: center; font-family: var(--serif); font-size: 1.2rem; letter-spacing: .06em; color: var(--ink-3); margin: clamp(40px, 6vw, 64px) 0 0; }
+.ep .lp-foot { background: var(--desk); border-top: 0; text-align: center; }
+
+@media (max-width: 900px) {
+  .ep-meta, .ep-two, .ep-band-grid, .ep-instr ol, .ep-ticks { grid-template-columns: 1fr !important; }
+  .ep-meta div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line-strong); }
+}
+@media (max-width: 560px) {
+  .ep-paper { padding-left: 46px; }
+  .ep-paper::before { left: 30px; }
+  .ep-qn { left: -40px; width: 30px; font-size: 1.1rem; }
+  .ep-band { margin-left: -46px; padding-left: 46px; }
+  .ep-roll-boxes span { width: 28px; height: 34px; font-size: 1.1rem; }
+}
+@media (prefers-reduced-motion: reduce) { .ep-roll-boxes span.on, .ep-roll-mic.is-live::before { animation: none; } }

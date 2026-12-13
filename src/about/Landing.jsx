@@ -125,101 +125,150 @@ export default function Landing() {
     }
   };
   return (
-    <div className="lp">
+    <div className="lp ep">
       <a className="lp-skip" href="#main">Skip to content</a>
       <Masthead area="about" />
-      <main id="main" className="lp-book">
-        {/* ── hero ── */}
-        <section className="lp-hero" aria-labelledby="lp-h1">
-          <div className="lp-hero-text">
-            <p className="lp-kicker">For students who cannot see the paper, or cannot hold a pen</p>
+      <main id="main" className="ep-desk">
+        <article className="ep-paper">
+          {/* ── the cover of the paper ── */}
+          <header className="ep-cover">
+            <div className="ep-top">
+              <p className="ep-series">Paper 1 · Every subject</p>
+              <RollNumber />
+            </div>
+            <p className="ep-scripts" lang="hi">आवाज़ परीक्षा <span lang="ta">· ஆவாஸ் பரீக்ஷா</span></p>
             <h1 id="lp-h1">Exams in your <em>own</em> voice.</h1>
-            <p className="lp-hi" lang="hi">अपनी आवाज़ में परीक्षा।</p>
-            <p className="lp-lead">The student listens to each question, answers by speaking, hears it read back, fixes any word, and submits. No scribe writes it for them. Every word stays theirs, and the teacher can prove it.</p>
+            <dl className="ep-meta">
+              <div><dt>Time allowed</dt><dd>As the rules say, plus 20 minutes an hour</dd></div>
+              <div><dt>Medium</dt><dd>English · हिंदी · தமிழ்</dd></div>
+              <div><dt>Maximum marks</dt><dd>Every word, the student’s own</dd></div>
+            </dl>
+            <p className="ep-lead">For students who cannot see the paper, or cannot hold a pen. They hear each question, answer by speaking, fix any word by naming it, and submit. No scribe writes it for them, and the teacher can prove it.</p>
             <div className="lp-cta">
               <button type="button" className="lp-btn" disabled={busy} onClick={() => openDemo('/teacher/tests')}>Try it as a teacher</button>
               <a className="lp-btn ghost" href="/student">Try it as a student</a>
             </div>
-            <p className="lp-note">No account needed for the demo. Google Chrome, and headphones if you have them.</p>
-          </div>
-          <Dictation />
-        </section>
+            <p className="lp-note">No account needed for the demo. Google Chrome, and a headset if you have one.</p>
+          </header>
 
-        {/* ── Q2: the problem ── */}
-        <section className="lp-q-sec lp-reveal" aria-labelledby="lp-q2">
-          <p className="lp-margin" aria-hidden="true">Q2</p>
-          <h2 id="lp-q2">What goes wrong today?</h2>
-          <p className="lp-answer">A blind student dictates every answer to a <u>scribe</u>. Families often have to find one, and sometimes pay. The student cannot check what was written, and the board cannot tell who really wrote it.</p>
-          <dl className="lp-facts">
-            <div><dt>21.5 lakh</dt><dd>children with special needs in Indian schools <cite>UDISE+ 2024–25</cite></dd></div>
-            <div><dt>50 lakh</dt><dd>people with a seeing disability <cite>Census 2011</cite></dd></div>
-            <div><dt>2025</dt><dd>revised rules ask exam bodies to reduce the need for scribes and let candidates write on their own <cite>DEPwD, revised guidelines</cite></dd></div>
-          </dl>
-        </section>
+          {/* ── general instructions = how it works ── */}
+          <section className="ep-instr lp-reveal" aria-labelledby="ep-ins-h">
+            <h2 id="ep-ins-h">General instructions</h2>
+            <ol>
+              <li>This paper is <strong>read aloud</strong> to you. You never need to see it.</li>
+              <li><strong>Speak your answer.</strong> Every word is written exactly as you say it, Hinglish too.</li>
+              <li>To give an instruction, say <q>Awaaz</q> first: <q>Awaaz, read my answer.</q></li>
+              <li>Fix any word by naming it: <q>change water to oxygen.</q> Nothing else moves.</li>
+              <li>Say <q>submit</q>. Your answers are <strong>sealed</strong>: nobody can change them later.</li>
+              <li>Your teacher marks it. The AI only suggests, and must quote your own words.</li>
+            </ol>
+          </section>
 
-        {/* ── Q3: how it works ── */}
-        <section className="lp-q-sec lp-reveal" aria-labelledby="lp-q3">
-          <p className="lp-margin" aria-hidden="true">Q3</p>
-          <h2 id="lp-q3">How does it work?</h2>
-          <ol className="lp-journey">
-            <li>
-              <span className="lp-stop" aria-hidden="true" />
-              <h3>The teacher sets it</h3>
-              <p>AI drafts a paper from the chapters, with no diagrams and no maps, so it can be heard. The teacher edits, approves and shares a 6-digit code.</p>
-            </li>
-            <li>
-              <span className="lp-stop" aria-hidden="true" />
-              <h3>The student speaks it</h3>
-              <p>Say the code, say your name, and the test begins, in English, Hindi or Tamil. “Awaaz, read my answer.” “Change water to oxygen.” “Submit.”</p>
-            </li>
-            <li>
-              <span className="lp-stop" aria-hidden="true" />
-              <h3>The teacher marks it</h3>
-              <p>AI suggests marks and quotes the student’s own words for each one. The teacher listens, decides and publishes. The student hears the result.</p>
-            </li>
-          </ol>
-        </section>
+          {/* ── Section A ── */}
+          <section className="ep-sec lp-reveal" aria-labelledby="ep-a">
+            <p className="ep-sec-label">Section A · The problem</p>
+            <div className="ep-q">
+              <span className="ep-qn" aria-hidden="true">1.</span>
+              <h2 id="ep-a">Why does a blind student still need another person to write the exam?</h2>
+              <span className="ep-mk" aria-hidden="true">[3]</span>
+            </div>
+            <p className="ep-ans">Because the answer sheet is on paper. The student dictates to a <u>scribe</u>, who is hard to find and often paid for. The student can’t check what was written, and nobody can tell later who really wrote it.</p>
+            <dl className="lp-facts">
+              <div><dt>21.5 lakh</dt><dd>children with special needs in Indian schools <cite>UDISE+ 2024–25</cite></dd></div>
+              <div><dt>50 lakh</dt><dd>people with a seeing disability <cite>Census 2011</cite></dd></div>
+              <div><dt>2025</dt><dd>revised rules ask exam bodies to reduce scribes and let candidates write on their own <cite>DEPwD, revised guidelines</cite></dd></div>
+            </dl>
+          </section>
 
-        {/* ── Hear it: the conversation itself ── */}
-        <section className="lp-q-sec lp-reveal lp-hear" aria-labelledby="lp-qh">
-          <p className="lp-margin" aria-hidden="true">Q4</p>
-          <h2 id="lp-qh">What does it sound like?</h2>
-          <p className="lp-answer">No buttons to find. One tap, and the rest is a conversation. Read it the way a student hears it.</p>
-          <Script />
-        </section>
+          {/* ── the voice band ── */}
+          <section className="ep-band lp-reveal lp-hear" aria-labelledby="lp-qh">
+            <p className="ep-band-k">Listen to the paper</p>
+            <h2 id="lp-qh">One tap. After that, it is a conversation.</h2>
+            <div className="ep-band-grid">
+              <Dictation />
+              <Script />
+            </div>
+          </section>
 
-        {/* ── Q5: trust ── */}
-        <section className="lp-q-sec lp-reveal" aria-labelledby="lp-q4">
-          <p className="lp-margin" aria-hidden="true">Q5</p>
-          <h2 id="lp-q4">Why should a school trust it?</h2>
-          <div className="lp-trust">
-          <MarkedSheet />
-          <ul className="lp-ticks">
-            <li><Tick /><div><strong>The words are never changed.</strong> No AI rewrites an answer. Even “um” stays on record, struck through.</div></li>
-            <li><Tick /><div><strong>Every answer is sealed.</strong> Each save is chained by a fingerprint; the student gets a signed receipt. Any later change shows.</div></li>
-            <li><Tick /><div><strong>The teacher decides.</strong> AI drafts and suggests. Nothing reaches a student, and no mark is final, until a teacher approves it.</div></li>
-            <li><Tick /><div><strong>It keeps going.</strong> No AI? Rules still understand. Internet drops? Answers wait on the device. Recordings are deleted after 30 days.</div></li>
-          </ul>
-          </div>
-        </section>
+          {/* ── Section B ── */}
+          <section className="ep-sec lp-reveal" aria-labelledby="ep-b">
+            <p className="ep-sec-label">Section B · For the teacher</p>
+            <div className="ep-q">
+              <span className="ep-qn" aria-hidden="true">2.</span>
+              <h2 id="ep-b">Set, mark and publish a test for a whole class, in one period.</h2>
+              <span className="ep-mk" aria-hidden="true">[4]</span>
+            </div>
+            <div className="ep-two">
+              <ol className="ep-steps">
+                <li><strong>Set it.</strong> AI drafts the paper from the chapters, or reads a paper you upload, and writes the marking points. You edit and publish one code.</li>
+                <li><strong>Watch it.</strong> See who has joined and who has submitted, live. A student moving to another device needs your yes.</li>
+                <li><strong>Mark it.</strong> AI suggests each mark and quotes the student’s words. You accept or change it, then publish. Students hear their results.</li>
+              </ol>
+              <MarkedSheet />
+            </div>
+          </section>
 
-        {/* ── Q5: who ── */}
-        <section className="lp-q-sec lp-reveal" aria-labelledby="lp-q5">
-          <p className="lp-margin" aria-hidden="true">Q6</p>
-          <h2 id="lp-q5">Who is it for?</h2>
-          <div className="lp-who">
-            <p><strong>Students</strong> who are blind or low-vision, or who cannot write: tests, homework and practice, by voice.</p>
-            <p><strong>Teachers</strong> in schools for the blind and inclusive schools: papers, marking and a picture of who needs help, in minutes.</p>
-            <p><strong>Schools</strong> that want fair, checkable exams without hunting for scribes.</p>
-          </div>
-        </section>
+          {/* ── Section C ── */}
+          <section className="ep-sec lp-reveal" aria-labelledby="lp-q4">
+            <p className="ep-sec-label">Section C · Trust</p>
+            <div className="ep-q">
+              <span className="ep-qn" aria-hidden="true">3.</span>
+              <h2 id="lp-q4">Prove that the answer is the student’s own.</h2>
+              <span className="ep-mk" aria-hidden="true">[5]</span>
+            </div>
+            <ul className="lp-ticks ep-ticks">
+              <li><Tick /><div><strong>The words are never changed.</strong> No AI rewrites an answer. Even “um” stays on record, struck through.</div></li>
+              <li><Tick /><div><strong>Every answer is sealed.</strong> Each save is chained by a fingerprint, and the student gets a signed receipt. Any later change shows.</div></li>
+              <li><Tick /><div><strong>The teacher decides.</strong> AI drafts and suggests. No mark is final until a teacher approves it.</div></li>
+              <li><Tick /><div><strong>It keeps going.</strong> No AI? Rules still understand. Internet drops? Answers wait on the device. Recordings are deleted after 30 days.</div></li>
+            </ul>
+          </section>
 
-        <PilotForm />
+          {/* ── Section D ── */}
+          <section className="ep-sec lp-reveal" aria-labelledby="lp-q5">
+            <p className="ep-sec-label">Section D · Who it is for</p>
+            <div className="ep-q">
+              <span className="ep-qn" aria-hidden="true">4.</span>
+              <h2 id="lp-q5">Who is it for?</h2>
+              <span className="ep-mk" aria-hidden="true">[3]</span>
+            </div>
+            <div className="lp-who">
+              <p><strong>Students</strong> who are blind or low-vision, or who cannot write: tests and practice, by voice.</p>
+              <p><strong>Teachers</strong> in schools for the blind and inclusive schools: papers, marking and who needs help, in minutes.</p>
+              <p><strong>Schools</strong> that want fair, checkable exams without hunting for scribes.</p>
+            </div>
+          </section>
+
+          <PilotForm />
+
+          <p className="ep-end" aria-hidden="true">— End of paper —</p>
+        </article>
       </main>
       <footer className="lp-foot">
         <p>Built by Neelesh Agrawal for India Runs on Voice. For school tests and practice, not board exams.</p>
         <p><a href="/privacy">Privacy</a> · <a href="https://github.com/Neelesh-Agrawal/awaaz-pariksha">Source code</a> · <a href="/teacher">Teacher sign in</a></p>
       </footer>
+    </div>
+  );
+}
+
+/** Roll-number boxes that fill in one digit at a time, as if spoken. */
+const ROLL = '521429';
+function RollNumber() {
+  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const [n, setN] = useState(reduce ? ROLL.length : 0);
+  useEffect(() => {
+    if (reduce) return undefined;
+    const t = setInterval(() => setN((k) => (k >= ROLL.length + 8 ? 0 : k + 1)), 520);
+    return () => clearInterval(t);
+  }, [reduce]);
+  return (
+    <div className="ep-roll" aria-hidden="true">
+      <span className="ep-roll-l">Test code</span>
+      <span className="ep-roll-boxes">
+        {ROLL.split('').map((d, i) => <span key={i} className={i < n ? 'on' : ''}>{i < n ? d : ''}</span>)}
+      </span>
+      <span className={`ep-roll-mic${n < ROLL.length ? ' is-live' : ''}`}>{n < ROLL.length ? 'listening' : 'heard'}</span>
     </div>
   );
 }
@@ -267,9 +316,13 @@ function PilotForm() {
     </div>
   );
   return (
-    <section className="lp-q-sec lp-pilot" id="pilot" aria-labelledby="lp-pilot-h">
-      <p className="lp-margin" aria-hidden="true">✎</p>
-      <h2 id="lp-pilot-h">Try it in your school</h2>
+    <section className="ep-sec lp-pilot" id="pilot" aria-labelledby="lp-pilot-h">
+      <p className="ep-sec-label">Section E · Your school</p>
+      <div className="ep-q">
+        <span className="ep-qn" aria-hidden="true">5.</span>
+        <h2 id="lp-pilot-h">Try it in your school.</h2>
+        <span className="ep-mk" aria-hidden="true">[ ]</span>
+      </div>
       <p className="lp-answer">We set up your classes, run a practice test with your students, and measure how much teacher time it saves.</p>
       {sent ? (
         <p className="lp-sent" role="status"><Tick /> Thank you. We will get in touch soon.</p>
