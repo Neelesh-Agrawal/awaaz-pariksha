@@ -4,11 +4,11 @@ Voice exams for blind and low-vision students in India, from the teacher's quest
 
 > For school tests and practice. Not an officially approved board examination platform.
 
-**Live:** https://awaaz-pariksha.vercel.app (use Google Chrome and headphones) · **About:** [/#/about](https://awaaz-pariksha.vercel.app/#/about) · **Demo video (v1):** https://youtu.be/TOlTdddZ960 · **Testing:** [TESTING.md](TESTING.md)
+**Live:** https://awaaz-pariksha.vercel.app (use Google Chrome and headphones) · **Teachers:** https://awaaz-teacher.vercel.app · **Demo video (v1):** https://youtu.be/TOlTdddZ960 · **Testing:** [TESTING.md](TESTING.md)
 
 ## Try it in two minutes
 
-1. Open **https://awaaz-pariksha.vercel.app/#/teacher** and press **Open the demo school**. No account is needed; the demo is saved in your browser only.
+1. Open **https://awaaz-teacher.vercel.app** and press **Open the demo school** (or **Try it as a teacher** on the home page). No account is needed; the demo is saved in your browser only.
 2. Look around the **Classes · Tests · Results · Analytics** tabs. Open the test to see the questions, marking points and code **427 913**.
 3. Switch to **Student** (top right). Type or say the code, then a name from the class (for example *Riya Sharma* or *roll 14*), and answer.
 4. Back as the teacher, open **Results**, press **Suggest marks with AI**, check each mark, approve, and **Publish results**. The student hears them in **My results**.
@@ -19,11 +19,11 @@ Everything works by click and by voice, on both sides.
 
 | Teacher | Student |
 |---|---|
-| Classes with class lists (paste from a spreadsheet) | Join by voice: 6-digit test code, then name, then "Roll 14, Riya Sharma. Is that you?" |
+| Classes with class lists: type, paste from a spreadsheet, or upload a CSV, text or PDF file (try the files in `samples/`) | Join by voice: 6-digit test code, then name, then "Roll 14, Riya Sharma. Is that you?" |
 | **AI-drafted papers** from the chapters, answerable by voice, with marking points. The teacher edits, approves and publishes a code. Questions that need eyes are flagged | Hear each question; speak the answer; "Awaaz, read my answer"; "change carbon to CO2"; undo; submit |
 | **AI mark suggestions with evidence**: for each marking point the AI must quote the student's own words; code rejects quotes that are not in the answer. The teacher accepts or changes every mark | A **seal code** at submit proves what was sent |
 | Listen to the **student's own voice** for any sentence; each recording is checked against its sealed hash | **My results**: marks and feedback, shown and read aloud |
-| Results per test; analytics by question; "teach again: most missed marking points" | English or Hindi spoken guide on the home screen |
+| Results per test; analytics by question; "teach again: most missed marking points" | English, Hindi or Tamil spoken guide on the home screen; it only offers languages the device can speak |
 | Voice commands: "open class 8 B", "publish this test", "how did the class do" | Practice paper with no marks and nothing sent |
 
 ## Why it can be trusted
@@ -278,7 +278,7 @@ After submission, **Print answer sheet** and **Print activity log** open Chrome'
 
 ## Testing
 
-`npm test` runs 203 tests, including the full voice flow with a fake recogniser: dictation, editing, multiple choice pick → think → change → lock, review marks, thinking time with no reminders, the timer with compensatory time, and the paper parser on CBSE, NEET, Hindi and Tamil layouts.
+`npm test` runs 259 tests, including the full voice flow with a fake recogniser: dictation, editing, multiple choice pick → think → change → lock, review marks, thinking time with no reminders, the timer with compensatory time, and the paper parser on CBSE, NEET, Hindi and Tamil layouts.
 
 ## How this was built
 

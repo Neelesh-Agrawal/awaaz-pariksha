@@ -6,9 +6,14 @@ You need **Google Chrome**, a microphone, ideally a headset, and an internet con
 
 ## A. Just try it (no install)
 
-1. Open **https://awaaz-pariksha.vercel.app** in Chrome.
-2. Allow the microphone when Chrome asks.
-3. Follow "What to try" below.
+1. Open **https://awaaz-pariksha.vercel.app** in Chrome and press **Try it as a teacher**. A demo school is made in your browser (no account).
+2. **Teacher:** open **Classes** and upload `samples/class-7A.csv` (or the PDF). Open **Tests**: the ready-made test has code **427 913**. Or press **New test → Draft it with AI**, check it, and **Approve and publish**.
+3. **Student:** switch to **Student** (top right), tap anywhere, and say the code, then a name from the class (*Riya Sharma* or *roll 14* for the demo test). The test starts by itself. Allow the microphone when Chrome asks.
+4. Answer, then say **"submit"** and **"yes"**.
+5. **Teacher:** **Results → Suggest marks with AI**, check, approve, **Publish results**. **Student:** **My results** reads the marks aloud.
+6. Teacher voice: press **Alt+V** (or say **"Awaaz"** once the microphone is allowed) and try "open class 8 B", "show me the tests", "how did the class do", "stop".
+
+Languages: say **"Hindi"** or **"Tamil"** on the student home. The app only switches if this device has a voice for that language (Chrome on a laptop has Hindi but usually no Tamil; Android phones usually have both).
 
 ## B. Run it with Docker, like a judge
 
@@ -36,18 +41,18 @@ You need **Google Chrome**, a microphone, ideally a headset, and an internet con
 
 The one rule: **to give an instruction, tap anywhere, press Space, or say "Awaaz"**. Everything else you say on a written question is your answer.
 
-1. Press any key. Say **"English"**, then **"start exam"**.
+1. Open **https://awaaz-pariksha.vercel.app/student/practice**, tap anywhere and say **"start"** (the practice paper; nothing is sent to anyone).
 2. **Question 1:** after the question is read, just speak an answer of 2–3 sentences. Say "full stop" between sentences.
 3. Press **Space** and say **"read it back"**.
 4. Press Space: **"change [a word you said] to [another word]"**. Then Space: **"undo"**.
 5. Press Space: **"delete [a word]"**.
 6. Press Space: **"stop"**. Then say **"next question"** until you reach a multiple-choice question (6–8).
-7. **Multiple choice:** say **"read the options"**, then **"I think it's Mercury"**, then **"lock it"**, then **"actually make it C"**.
+7. **Multiple choice:** say **"read the options"**, then **"I think it's Mercury"** (or **"option B"**), then **"lock it"**, then **"change it to C"**.
 8. Reload the page (F5). Your answers and the locked option should still be there.
 9. Say **"submit"**, then **"yes"**. Look at the answer sheet.
 
 Also try:
-- Hindi or Tamil: say "Hindi" or "தமிழ்" at the start.
+- Hindi or Tamil: say "Hindi" or "Tamil" on the student home.
 - Mixing languages in an answer.
 - "How much time is left", "let me think", "mark for review".
 - A noisy room.
