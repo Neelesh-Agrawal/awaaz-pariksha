@@ -37,9 +37,14 @@
     <script>
       (function () {
         try {
-          if (location.pathname === '/' && !sessionStorage.getItem('awaazBoot')) {
+          if (location.pathname === '/' && !location.hash) {
+            // Every load of the home page starts at the top, with the voice loader, so the
+            // header and the sections animate in again (a reload would otherwise keep the scroll).
+            if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+            window.scrollTo(0, 0);
             document.documentElement.className += ' boot-on';
             window.__bootAt = Date.now();
+            window.__bootSeen = !!sessionStorage.getItem('awaazBoot');
             // Never stuck: hide after 6 s even if the app fails to start.
             setTimeout(function () { var b = document.getElementById('boot'); if (b) b.className = 'is-gone'; }, 6000);
           }

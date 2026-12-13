@@ -107,7 +107,8 @@ export default function Landing() {
     // The speaking-dots loader (index.html): keep it up long enough to be seen, then lift it.
     const boot = document.getElementById('boot');
     const on = document.documentElement.classList.contains('boot-on');
-    const wait = on ? Math.max(0, 1700 - (Date.now() - (window.__bootAt || Date.now()))) : 0;
+    // First visit: long enough to hear-and-see it; later loads: a shorter breath.
+    const wait = on ? Math.max(0, (window.__bootSeen ? 1100 : 1700) - (Date.now() - (window.__bootAt || Date.now()))) : 0;
     const t = setTimeout(() => {
       if (boot) boot.classList.add('is-gone');
       try {
@@ -247,7 +248,7 @@ export default function Landing() {
       </main>
       <footer className="lp-foot">
         <p>Built by Neelesh Agrawal for India Runs on Voice. For school tests and practice, not board exams.</p>
-        <p><a href="/privacy">Privacy</a> · <a href="https://github.com/Neelesh-Agrawal/awaaz-pariksha">Source code</a> · <a href="/teacher">Teacher sign in</a></p>
+        <p><a href="/privacy">Privacy</a> · <a href="/teacher">Teacher sign in</a></p>
       </footer>
     </div>
   );
