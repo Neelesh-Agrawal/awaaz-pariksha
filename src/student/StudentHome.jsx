@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getStudentBackend, spokenCode, spokenDigits, saveSession, loadSession, loadHistory, savePracticePaper } from '../lib/student/session.js';
 import { parseYesNo, parseLanguage } from '../lib/commandParser.js';
 import { studentChoice } from '../lib/voiceNav.js';
-import { HOME_PROMPTS, START_WORDS, CONTINUE_WORDS, RESET_WORDS } from './homePrompts.js';
+import { HOME_PROMPTS, HOME_LANGS, START_WORDS, CONTINUE_WORDS, RESET_WORDS } from './homePrompts.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen, startWake, micAllowed, voiceStatus } from './voice.js';
 import { toast } from '../ui/feedback.jsx';
@@ -46,7 +46,7 @@ export default function StudentHome() {
   const [lang, setLang] = useState(() => {
     try {
       const l = localStorage.getItem(LANG_KEY);
-      return l === 'hi-IN' || l === 'ta-IN' ? l : 'en-IN';
+      return HOME_PROMPTS[l] ? l : 'en-IN';
     } catch {
       return 'en-IN';
     }
@@ -456,13 +456,11 @@ export default function StudentHome() {
       if (t === 'practice') return practiceVoice(id);
       if (t === 'results') return resultsVoice(id);
       if (unfinished) return askCode(id, P().resume(unfinished.title));
-      // Offer only the languages this device can speak.
-      let hello = P().welcome;
-      const offers = [['ta-IN', /[^.।]*(Tamil|தமிழ்|तमिल)[^.।]*[.।]\s*/], ['hi-IN', /[^.।]*(Hindi|இந்தி|हिंदी के लिए)[^.।]*[.।]\s*/]];
-      const can = await Promise.all(offers.map(([l]) => (l === langRef.current ? 'yes' : voiceStatus(l))));
-      offers.forEach(([, re], k) => {
-        if (can[k] === 'no') hello = hello.replace(re, '');
-      });
+      // The welcome lists exactly the other languages this device can speak, in the current language.
+      const others = HOME_LANGS.map((l) => l.code).filter((c) => c !== langRef.current);
+      const can = await Promise.all(others.map((c) => voiceStatus(c)));
+      const names = others.filter((c, k) => can[k] !== 'no').map((c) => P().langName[c]);
+      const hello = `${P().welcome}${names.length ? ` ${P().offer(names)}` : ''}`;
       return askCode(id, hello.trim());
     });
   };
@@ -536,9 +534,13 @@ export default function StudentHome() {
         aside={
           <div className="s-aside">
             <div className="s-lang" role="group" aria-label="Spoken language">
-              <button type="button" aria-pressed={lang === 'en-IN'} onClick={() => pickLang('en-IN')}>English</button>
-              <button type="button" lang="hi" aria-pressed={lang === 'hi-IN'} onClick={() => pickLang('hi-IN')}>हिंदी</button>
-              <button type="button" lang="ta" aria-pressed={lang === 'ta-IN'} onClick={() => pickLang('ta-IN')}>தமிழ்</button>
+              <label className="s-lang-pick">
+                <span className="sr-only">Spoken language</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 7 8M11 5c-1 4-4 7-8 8M13 21l4-9 4 9M14.5 18h5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                <select value={lang} onChange={(e) => pickLang(e.target.value)} aria-label="Spoken language">
+                  {HOME_LANGS.map((l) => <option key={l.code} value={l.code}>{l.native}</option>)}
+                </select>
+              </label>
             </div>
             <MicButton state={voice} onClick={micClick} label="Voice" />
           </div>
@@ -745,7 +747,7 @@ const FAQ = {
   say: ['What can I say during a test?', SAY],
   fix: ['I said a wrong word. How do I fix it?', <p>Say “Awaaz”, then the change: “change water to oxygen”, “delete the word green”, or “undo”. The app reads the new sentence back so you know it worked.</p>],
   start: ['How does a student start without seeing the screen?', <p>Press any key, or tap anywhere that is not a button: browsers allow no sound before that first touch. Then the student says the test code (in parts is fine), their name, and “yes”. The test starts by itself. After that, saying “Awaaz” wakes the voice guide.</p>],
-  lang: ['Which languages can I use?', <p>English, Hindi or Tamil: say the language’s name at any time. The app switches only if this device has a voice for it, so nobody is left in silence. Hinglish is kept exactly as you say it.</p>],
+  lang: ['Which languages can I use?', <p>English, हिंदी, தமிழ், മലയാളം, తెలుగు or ಕನ್ನಡ: pick one at the top, or say its name at any time. The app switches only if this device has a voice for it, so nobody is left in silence (Android phones usually have them all). In Malayalam, Telugu and Kannada the questions are read and answered in your language, and the app’s instructions are in English for now. Hinglish is kept exactly as you say it.</p>],
   change: ['Does the computer change my answer?', <p>Never. Your words are kept exactly as spoken, and every answer, fix and choice is sealed in a record that can’t be edited. A computer may suggest marks, but your teacher decides each one.</p>],
   practice: ['Is practice marked?', <p>No. Practice has no marks and no time limit, and nothing is sent to anyone. It is the best way to learn the voice commands before a test.</p>],
   results: ['How are my marks decided, and when do I get them?', <p>Your teacher checks every answer. A computer suggests marks and quotes your own words; your teacher decides. Your marks come here after your teacher publishes them. Say “my results” any time to hear them.</p>],

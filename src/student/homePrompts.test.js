@@ -12,10 +12,10 @@ describe('student home prompts', () => {
   it('has the same prompts in English, Hindi and Tamil', () => {
     const keys = Object.keys(HOME_PROMPTS['en-IN']).sort();
     expect(Object.keys(HOME_PROMPTS['hi-IN']).sort()).toEqual(keys);
-    expect(Object.keys(HOME_PROMPTS['ta-IN']).sort()).toEqual(keys);
+    for (const l of ['hi-IN', 'ta-IN', 'ml-IN', 'te-IN', 'kn-IN']) expect(Object.keys(HOME_PROMPTS[l]).sort()).toEqual(keys);
   });
-  it('never says a word the app would take as "no" in Tamil', () => {
-    for (const lang of ['ta-IN']) {
+  it('never says a word the app would take as "no" in Tamil, Malayalam, Telugu or Kannada', () => {
+    for (const lang of ['ta-IN', 'ml-IN', 'te-IN', 'kn-IN']) {
       const words = allText(HOME_PROMPTS[lang]).split(/[\s,.!?।:]+/);
       expect(words.filter((w) => parseYesNo(w) === 'no')).toEqual([]);
     }
@@ -28,5 +28,22 @@ describe('student home prompts', () => {
     expect(parseLanguage('tamil')).toBe('ta-IN');
     expect(parseLanguage('ஆங்கிலம்')).toBe('en-IN');
     expect(parseLanguage('இந்தி')).toBe('hi-IN');
+  });
+});
+
+describe('the welcome is built for this device', () => {
+  it('lists the other languages, in the current language, joined with or', () => {
+    expect(HOME_PROMPTS['en-IN'].offer(['Hindi', 'Tamil', 'Kannada'])).toBe('To change the language, say Hindi, Tamil or Kannada.');
+    expect(HOME_PROMPTS['en-IN'].offer(['Hindi'])).toBe('To change the language, say Hindi.');
+    for (const l of ['hi-IN', 'ta-IN', 'ml-IN', 'te-IN', 'kn-IN']) expect(Object.keys(HOME_PROMPTS[l].langName)).toHaveLength(6);
+  });
+  it('understands yes and language names in the new languages', () => {
+    expect(parseYesNo('അതെ')).toBe('yes');
+    expect(parseYesNo('అవును')).toBe('yes');
+    expect(parseYesNo('ಹೌದು')).toBe('yes');
+    expect(parseLanguage('malayalam')).toBe('ml-IN');
+    expect(parseLanguage('తెలుగు')).toBe('te-IN');
+    expect(parseLanguage('ಕನ್ನಡ')).toBe('kn-IN');
+    expect(parseLanguage('ಇಂಗ್ಲಿಷ್')).toBe('en-IN');
   });
 });

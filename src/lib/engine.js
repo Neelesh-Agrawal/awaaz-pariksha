@@ -406,7 +406,7 @@ export class ExamEngine {
       const talk = LANGS.includes(s.setup.lang) ? s.setup.lang : 'en-IN';
       this.set({ lang: talk, answerLang: s.setup.lang });
       this.log('language_selected', { language: answerLangName(s.setup.lang).en, by: 'teacher' }, null);
-      if (talk !== s.setup.lang) return this.say(`${problem ? problem + ' ' : ''}${this.m('answerLangSelected', answerLangName(s.setup.lang).en)}`, MODE.LISTENING_FOR_COMMAND);
+      if (talk !== s.setup.lang && !opts.autoStart) return this.say(`${problem ? problem + ' ' : ''}${this.m('answerLangSelected', answerLangName(s.setup.lang).en)}`, MODE.LISTENING_FOR_COMMAND);
     }
     // Arriving from the join flow: go straight to the first question, no second "start".
     if (this.state.lang && opts.autoStart && !this.state.started && !problem) return this.startExam();

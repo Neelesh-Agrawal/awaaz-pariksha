@@ -2,7 +2,7 @@
 // in the language they chose. Only question text and options are translated (never answers or
 // marking points). Technical terms keep the textbook word in brackets.
 
-const NAMES = { 'hi-IN': 'Hindi (simple everyday Hindi in Devanagari; keep the English or textbook term in brackets after technical words)', 'ta-IN': 'Tamil (simple everyday Tamil; keep the English term in brackets after technical words)' };
+const NAMES = { 'hi-IN': 'Hindi (simple everyday Hindi in Devanagari; keep the English or textbook term in brackets after technical words)', 'ta-IN': 'Tamil (simple everyday Tamil; keep the English term in brackets after technical words)', 'ml-IN': 'Malayalam (simple everyday Malayalam; keep the English term in brackets after technical words)', 'te-IN': 'Telugu (simple everyday Telugu; keep the English term in brackets after technical words)', 'kn-IN': 'Kannada (simple everyday Kannada; keep the English term in brackets after technical words)' };
 
 function provider(env) {
   if (!env.GROQ_API_KEY) return null;

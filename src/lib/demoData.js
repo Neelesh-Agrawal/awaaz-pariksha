@@ -98,7 +98,7 @@ export const DEMO_QUESTIONS = [
   },
 ];
 
-// Hindi and Tamil versions of the backup paper, so the demo works in every language the student
+// Versions of the backup paper in every Indian language the student home offers, so the demo works in every language the student
 // home offers. (Teachers' own papers are translated by /api/translate when they publish.)
 export const DEMO_TRANSLATIONS = {
   'hi-IN': [
@@ -114,6 +114,27 @@ export const DEMO_TRANSLATIONS = {
     { text: 'ஒரு செடி ஒரு வாரம் இருட்டான அலமாரியில் வைக்கப்படுகிறது. அதன் உணவு தயாரிப்புக்கு என்ன நடக்கும், ஏன்?', options: [] },
     { text: 'ஒளிச்சேர்க்கைக்காக இலைகள் காற்றிலிருந்து எந்த வாயுவை எடுத்துக்கொள்கின்றன?', options: ['ஆக்ஸிஜன்', 'கார்பன் டை ஆக்சைடு', 'நைட்ரஜன்', 'ஹைட்ரஜன்'] },
     { text: 'தாவரங்கள் ஏன் உற்பத்தியாளர்கள் (producers) என்று அழைக்கப்படுகின்றன?', options: ['அவை மிக உயரமாக வளர்கின்றன', 'அவை தங்கள் உணவைத் தாங்களே தயாரிக்கின்றன', 'அவை பல ஆண்டுகள் வாழ்கின்றன', 'அவற்றுக்கு நிறைய தண்ணீர் தேவை'] },
+  ],
+  'ml-IN': [
+    { text: 'പ്രകാശസംശ്ലേഷണം (photosynthesis) എന്നാൽ എന്ത്? നിങ്ങളുടെ സ്വന്തം വാക്കുകളിൽ വിശദീകരിക്കുക.', options: [] },
+    { text: 'ഇലകൾക്ക് ഹരിതകം (chlorophyll) എന്തിനാണ് വേണ്ടത്?', options: [] },
+    { text: 'ഒരു ചെടി ഒരാഴ്ച ഇരുട്ടുള്ള അലമാരയിൽ വെക്കുന്നു. അതിന്റെ ഭക്ഷണ നിർമ്മാണത്തിന് എന്ത് സംഭവിക്കും, എന്തുകൊണ്ട്?', options: [] },
+    { text: 'പ്രകാശസംശ്ലേഷണത്തിനായി ഇലകൾ വായുവിൽ നിന്ന് ഏത് വാതകമാണ് എടുക്കുന്നത്?', options: ['ഓക്സിജൻ', 'കാർബൺ ഡൈ ഓക്സൈഡ്', 'നൈട്രജൻ', 'ഹൈഡ്രജൻ'] },
+    { text: 'സസ്യങ്ങളെ ഉത്പാദകർ (producers) എന്ന് വിളിക്കുന്നത് എന്തുകൊണ്ട്?', options: ['അവ വളരെ ഉയരത്തിൽ വളരുന്നു', 'അവ സ്വന്തം ഭക്ഷണം ഉണ്ടാക്കുന്നു', 'അവ വർഷങ്ങളോളം ജീവിക്കുന്നു', 'അവയ്ക്ക് ധാരാളം വെള്ളം വേണം'] },
+  ],
+  'te-IN': [
+    { text: 'కిరణజన్య సంయోగక్రియ (photosynthesis) అంటే ఏమిటి? మీ సొంత మాటల్లో వివరించండి.', options: [] },
+    { text: 'ఆకులకు పత్రహరితం (chlorophyll) ఎందుకు అవసరం?', options: [] },
+    { text: 'ఒక మొక్కను ఒక వారం పాటు చీకటి అల్మారాలో ఉంచారు. దాని ఆహార తయారీకి ఏమవుతుంది, ఎందుకు?', options: [] },
+    { text: 'కిరణజన్య సంయోగక్రియ కోసం ఆకులు గాలి నుండి ఏ వాయువును తీసుకుంటాయి?', options: ['ఆక్సిజన్', 'కార్బన్ డయాక్సైడ్', 'నైట్రోజన్', 'హైడ్రోజన్'] },
+    { text: 'మొక్కలను ఉత్పత్తిదారులు (producers) అని ఎందుకు అంటారు?', options: ['అవి చాలా ఎత్తుగా పెరుగుతాయి', 'అవి తమ ఆహారాన్ని తామే తయారు చేసుకుంటాయి', 'అవి చాలా సంవత్సరాలు జీవిస్తాయి', 'వాటికి చాలా నీరు కావాలి'] },
+  ],
+  'kn-IN': [
+    { text: 'ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆ (photosynthesis) ಎಂದರೇನು? ನಿಮ್ಮ ಸ್ವಂತ ಮಾತುಗಳಲ್ಲಿ ವಿವರಿಸಿ.', options: [] },
+    { text: 'ಎಲೆಗಳಿಗೆ ಪತ್ರಹರಿತ್ತು (chlorophyll) ಏಕೆ ಬೇಕು?', options: [] },
+    { text: 'ಒಂದು ಗಿಡವನ್ನು ಒಂದು ವಾರ ಕತ್ತಲೆಯ ಕಪಾಟಿನಲ್ಲಿ ಇಡಲಾಗಿದೆ. ಅದರ ಆಹಾರ ತಯಾರಿಕೆಗೆ ಏನಾಗುತ್ತದೆ, ಏಕೆ?', options: [] },
+    { text: 'ದ್ಯುತಿಸಂಶ್ಲೇಷಣೆಗಾಗಿ ಎಲೆಗಳು ಗಾಳಿಯಿಂದ ಯಾವ ಅನಿಲವನ್ನು ತೆಗೆದುಕೊಳ್ಳುತ್ತವೆ?', options: ['ಆಮ್ಲಜನಕ', 'ಇಂಗಾಲದ ಡೈಆಕ್ಸೈಡ್', 'ಸಾರಜನಕ', 'ಜಲಜನಕ'] },
+    { text: 'ಸಸ್ಯಗಳನ್ನು ಉತ್ಪಾದಕರು (producers) ಎಂದು ಏಕೆ ಕರೆಯುತ್ತಾರೆ?', options: ['ಅವು ತುಂಬಾ ಎತ್ತರವಾಗಿ ಬೆಳೆಯುತ್ತವೆ', 'ಅವು ತಮ್ಮ ಆಹಾರವನ್ನು ತಾವೇ ತಯಾರಿಸುತ್ತವೆ', 'ಅವು ಹಲವು ವರ್ಷ ಬದುಕುತ್ತವೆ', 'ಅವಕ್ಕೆ ತುಂಬಾ ನೀರು ಬೇಕು'] },
   ],
 };
 
@@ -144,7 +165,7 @@ export async function seedDemo(store) {
       translations: DEMO_TRANSLATIONS,
       warnings: [],
     });
-  } else if (!test.translations?.['ta-IN']) {
+  } else if (Object.keys(DEMO_TRANSLATIONS).some((l) => !test.translations?.[l])) {
     // Made before the translations existed: add them (only text, never questions or marks).
     try {
       test = await store.saveTest({ id: test.id, translations: DEMO_TRANSLATIONS });

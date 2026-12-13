@@ -9,7 +9,7 @@ import { toast, confirmDialog } from '../../ui/feedback.jsx';
 import { className, go, spacedCode } from '../util.js';
 
 const blankQuestion = () => ({ type: 'text', text: '', marks: 2, chapter: '', concept: '', options: [], answer_index: -1, rubric: [{ point: '', marks: 2 }], model_answer: '' });
-const LANG_LABEL = { 'hi-IN': 'Hindi', 'ta-IN': 'Tamil' };
+const LANG_LABEL = { 'hi-IN': 'Hindi', 'ta-IN': 'Tamil', 'ml-IN': 'Malayalam', 'te-IN': 'Telugu', 'kn-IN': 'Kannada' };
 
 export default function TestPage({ store, id, reload }) {
   const [t, setT] = useState(null);
@@ -77,7 +77,7 @@ export default function TestPage({ store, id, reload }) {
       const r = await fetch('/api/translate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ questions: questions.map((q) => ({ text: q.text, options: q.type === 'mcq' ? q.options : [] })), to: ['hi-IN', 'ta-IN'] }),
+        body: JSON.stringify({ questions: questions.map((q) => ({ text: q.text, options: q.type === 'mcq' ? q.options : [] })), to: Object.keys(LANG_LABEL) }),
       });
       const d = await r.json();
       return d.translations || {};
@@ -102,7 +102,7 @@ export default function TestPage({ store, id, reload }) {
         if (!ok) return undefined;
       }
       const saved = await save();
-      toast('Publishing… making the Hindi and Tamil versions.', 'info');
+      toast('Publishing… making the Hindi, Tamil, Malayalam, Telugu and Kannada versions.', 'info');
       const translations = await translate(saved.questions);
       const withTr = await store.saveTest({ id: saved.id, translations });
       const code = await store.publishTest(withTr.id);

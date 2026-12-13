@@ -98,14 +98,25 @@ export function newTestCommand(text, ctx = {}) {
   return Object.keys(patch).length ? { type: 'newTest', patch } : null;
 }
 
+// ── several instructions in one breath: "create class 8 B and then a new test for it" ──
+const VERBS = '(?:open|create|make|go|show|publish|unpublish|add|new|tell|read|play|give|approve|accept|suggest|sign|log|select|choose|set|draft|start|take|type|fill)';
+/** Splits on "then" / "after that" / "and also", and on "and" when a new command starts after it. */
+export function splitCommands(text) {
+  return String(text || '')
+    .split(/\s*[,;]?\s*\b(?:and then|after that|and after that|then|and also)\b\s*/i)
+    .flatMap((part) => part.split(new RegExp(`\\s+and\\s+(?=${VERBS}\\b)`, 'i')))
+    .map((x) => x.trim())
+    .filter((x) => x && !/^(and|also|please|ok|okay)$/i.test(x));
+}
+
 // ── student home: Take test · Practice · My results ──
 export function studentChoice(text) {
   const t = clean(text).replace(/\u093C/g, ''); // रिज़ल्ट → रिजल्ट: Chrome writes both
   if (!t) return null;
   // \b does not work around Devanagari letters, so Hindi words are matched on their own.
-  if (/\b(results?|marks?|score|natija)\b/.test(t) || /नतीजा|नतीजे|रिजल्ट|परिणाम|अंक/.test(t) || /ரிசல்ட்|முடிவு|மதிப்பெண்|மார்க்/.test(t) || /^3$|\bthree\b|\bthird\b|तीन|மூன்று/.test(t)) return 'results';
-  if (/\b(practi[cs]e|abhyas)\b/.test(t) || /अभ्यास|प्रैक्टिस/.test(t) || /பயிற்சி|ப்ராக்டிஸ்|பிராக்டிஸ்/.test(t) || /^2$|\btwo\b|\bsecond\b|दो|இரண்டு/.test(t)) return 'practice';
-  if (/\b(test|tests|exam|pariksha|take|join)\b/.test(t) || /परीक्षा|टेस्ट|टैस्ट|इम्तिहान/.test(t) || /டெஸ்ட்|தேர்வு|பரீட்சை/.test(t) || /^1$|\bone\b|\bfirst\b|एक|ஒன்று/.test(t)) return 'test';
+  if (/\b(results?|marks?|score|natija)\b/.test(t) || /नतीजा|नतीजे|रिजल्ट|परिणाम|अंक/.test(t) || /ரிசல்ட்|முடிவு|மதிப்பெண்|மார்க்|റിസൾട്ട്|ഫലം|മാർക്ക്|రిజల్ట్|ఫలితం|మార్కులు|ರಿಸಲ್ಟ್|ಫಲಿತಾಂಶ|ಅಂಕ/.test(t) || /^3$|\bthree\b|\bthird\b|तीन|மூன்று/.test(t)) return 'results';
+  if (/\b(practi[cs]e|abhyas)\b/.test(t) || /अभ्यास|प्रैक्टिस/.test(t) || /பயிற்சி|ப்ராக்டிஸ்|பிராக்டிஸ்|പ്രാക്ടീസ്|പരിശീലന|ప్రాక్టీస్|అభ్యాస|ಪ್ರಾಕ್ಟೀಸ್|ಅಭ್ಯಾಸ/.test(t) || /^2$|\btwo\b|\bsecond\b|दो|இரண்டு/.test(t)) return 'practice';
+  if (/\b(test|tests|exam|pariksha|take|join)\b/.test(t) || /परीक्षा|टेस्ट|टैस्ट|इम्तिहान/.test(t) || /டெஸ்ட்|தேர்வு|பரீட்சை|ടെസ്റ്റ്|പരീക്ഷ|టెస్ట్|పరీక్ష|ಟೆಸ್ಟ್|ಪರೀಕ್ಷೆ/.test(t) || /^1$|\bone\b|\bfirst\b|एक|ஒன்று/.test(t)) return 'test';
   return null;
 }
 
@@ -153,7 +164,8 @@ export function teacherCommand(text, ctx = {}) {
   if (/\bstudent (app|side|view|screen)\b/.test(t)) return { type: 'student' };
   if (/\b(new|create|make|draft|add|set) (a )?(new )?(test|paper|question paper|exam)\b/.test(t)) {
     const ref = classRef(t);
-    const c = ref ? matchClass(ref, ctx.classes) : null;
+    let c = ref ? matchClass(ref, ctx.classes) : null;
+    if (!c && ctx.lastClassId && /\b(for )?(it|that class|this class|the same class|them)\b/.test(t)) c = (ctx.classes || []).find((x) => x.id === ctx.lastClassId) || null;
     return { type: 'go', path: '/new', label: 'New test', prefill: c ? { classId: c.id } : undefined };
   }
   if (/\b(un ?publish)\b/.test(t)) return { type: 'unpublish' };

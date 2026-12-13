@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { studentChoice, teacherCommand, newTestCommand, classRef } from './voiceNav.js';
+import { studentChoice, teacherCommand, newTestCommand, classRef, splitCommands } from './voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from './demoMode.js';
 import { createLocalStore } from './store/local.js';
 
@@ -124,5 +124,19 @@ describe('teacher voice: classes as Chrome writes them, and the New test form', 
     expect(newTestCommand('class eight bee science chapters photosynthesis 20 marks', { classes }).patch).toEqual({ classId: 'a', subject: 'Science', chapters: 'Photosynthesis', marks: 20 });
     expect(newTestCommand('class 9 c', { classes }).patch).toEqual({ missingClass: 'Class 9 C' });
     expect(newTestCommand('draft it with AI', { classes })).toEqual({ type: 'newTest', action: 'draft' });
+  });
+});
+
+describe('several instructions at once', () => {
+  it('splits on then / after that, and on "and" before a new command', () => {
+    expect(splitCommands('create class 8 B and then create a new test for it')).toEqual(['create class 8 B', 'create a new test for it']);
+    expect(splitCommands('open class 7 A then show me the results')).toEqual(['open class 7 A', 'show me the results']);
+    expect(splitCommands('create class 9 C and open the tests')).toEqual(['create class 9 C', 'open the tests']);
+    expect(splitCommands('chapters photosynthesis and respiration')).toEqual(['chapters photosynthesis and respiration']);
+    expect(splitCommands('3 written questions and 2 multiple choice')).toEqual(['3 written questions and 2 multiple choice']);
+  });
+  it('"a new test for it" uses the class just created or opened', () => {
+    const classes = [{ id: 'z', name: 'Class 9', section: 'C' }];
+    expect(teacherCommand('create a new test for it', { classes, lastClassId: 'z' })).toMatchObject({ path: '/new', prefill: { classId: 'z' } });
   });
 });

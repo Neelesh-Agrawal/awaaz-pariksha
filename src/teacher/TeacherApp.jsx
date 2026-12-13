@@ -16,7 +16,7 @@ import { answerText } from '../lib/sentences.js';
 import { totalOf } from '../../shared/markAgent.js';
 import { sha256Hex } from '../lib/audioStore.js';
 import Receipt from '../ui/Receipt.jsx';
-import { teacherCommand, newTestCommand, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
+import { teacherCommand, newTestCommand, splitCommands, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen, startWake, micAllowed } from '../student/voice.js';
 import { Masthead, TabBar, MicButton, VoiceDock, PageHead, Empty, Stat, StatusBar, useOnline, useAiStatus } from '../ui/Shell.jsx';
@@ -32,6 +32,9 @@ const LANGS = [
   ['en-IN', 'English'],
   ['hi-IN', 'Hindi'],
   ['ta-IN', 'Tamil'],
+  ['ml-IN', 'Malayalam'],
+  ['te-IN', 'Telugu'],
+  ['kn-IN', 'Kannada'],
 ];
 const className = (c) => (c ? `${c.name}${c.section ? ` ${c.section}` : ''}` : 'No class');
 const clean2 = (x) => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -151,6 +154,7 @@ export default function TeacherApp() {
   const voiceRun = useRef(0);
   const dataRef = useRef(data);
   const routeRef = useRef(route);
+  const lastClass = useRef(null); // the class created or opened by voice, for \"…for it\"
   dataRef.current = data;
   routeRef.current = route;
   const talk = async (text, id) => {
@@ -261,6 +265,7 @@ export default function TeacherApp() {
     if (cmd.type === 'createClass') {
       const dup = d.classes.find((c) => clean2(`${c.name} ${c.section || ''}`) === clean2(`${cmd.name} ${cmd.section}`));
       if (dup) {
+        lastClass.current = dup.id;
         go(`/class/${dup.id}`);
         return `${className(dup)} is already there. Opening it.`;
       }
@@ -268,6 +273,7 @@ export default function TeacherApp() {
         .createClass({ name: cmd.name, section: cmd.section })
         .then(async (c) => {
           await reload();
+          lastClass.current = c.id;
           go(`/class/${c.id}`);
           toast(`Added ${className(c)}.`);
           return `Created ${className(c)}. Now add the students: upload or paste the list.`;
@@ -304,25 +310,39 @@ export default function TeacherApp() {
       quietTurns = 0;
       setDock({ said: '', heard });
       setVoice('busy');
-      // On the New test page, the form's own words come first ("class 8 B" selects it there).
-      let cmd = routeRef.current === '/new' ? newTestCommand(heard, { classes: dataRef.current.classes }) : null;
-      if (!cmd) cmd = teacherCommand(heard, { classes: dataRef.current.classes, tests: dataRef.current.tests });
-      // In a noisy room the microphone also hears other people. Long talk that names nothing on this
-      // dashboard is background chatter: show it, don't send it to the AI, don't answer it.
-      const chatter = !cmd && heard.split(/\s+/).length > 9 && !/\b(open|show|go|class|test|result|analytic|mark|publish|create|new|sign|log|help|stop|student|question|approve|accept|read|play)\w*/i.test(heard);
-      if (chatter) {
-        setDock({ said: 'That sounded like other people talking, so I ignored it. A headset helps in a noisy room.', heard });
-        continue;
+      // Several instructions at once ("create class 8 B and then a new test for it"): one by one, in order.
+      const parts = splitCommands(heard);
+      let stopNow = false;
+      for (let k = 0; k < parts.length && id === voiceRun.current; k++) {
+        const part = parts[k];
+        const ctx = { classes: dataRef.current.classes, tests: dataRef.current.tests, lastClassId: lastClass.current };
+        // On the New test page, the form's own words come first ("class 8 B" selects it there).
+        let cmd = routeRef.current === '/new' ? newTestCommand(part, ctx) : null;
+        if (!cmd) cmd = teacherCommand(part, ctx);
+        // In a noisy room the microphone also hears other people. Long talk that names nothing on this
+        // dashboard is background chatter: show it, don't send it to the AI, don't answer it.
+        const chatter = !cmd && parts.length === 1 && part.split(/\s+/).length > 9 && !/\b(open|show|go|class|test|result|analytic|mark|publish|create|new|sign|log|help|stop|student|question|approve|accept|read|play)\w*/i.test(part);
+        if (chatter) {
+          setDock({ said: 'That sounded like other people talking, so I ignored it. A headset helps in a noisy room.', heard });
+          break;
+        }
+        if (!cmd) cmd = await askAi(part);
+        if (id !== voiceRun.current) return undefined;
+        if (!cmd) {
+          await talk(parts.length > 1 ? `Sorry, I did not get: ${part}.` : 'Sorry, I did not get that. Say help to hear what you can say.', id);
+          break;
+        }
+        if (cmd.type === 'stopVoice') {
+          stopNow = true;
+          break;
+        }
+        if (cmd.type === 'go' && /^\/class\//.test(cmd.path)) lastClass.current = cmd.path.split('/')[2];
+        const msg = await perform(cmd);
+        if (msg) await talk(msg, id);
+        // Let the page change before the next instruction (it may belong to the new page).
+        if (k < parts.length - 1) await new Promise((r) => setTimeout(r, 350));
       }
-      if (!cmd) cmd = await askAi(heard);
-      if (id !== voiceRun.current) return undefined;
-      if (!cmd) {
-        await talk('Sorry, I did not get that. Say help to hear what you can say.', id);
-        continue;
-      }
-      if (cmd.type === 'stopVoice') return voiceOff('Voice is off.');
-      const msg = await perform(cmd);
-      if (msg) await talk(msg, id);
+      if (stopNow) return voiceOff('Voice is off.');
     }
     return undefined;
   };

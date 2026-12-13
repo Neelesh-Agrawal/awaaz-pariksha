@@ -40,6 +40,9 @@ describe('spoken test code', () => {
     expect(spokenCode('நாலு ரெண்டு ஏழு ஒன்பது ஒண்ணு மூணு')).toBe('427913');
     expect(spokenCode('இரட்டை நான்கு இரண்டு ஏழு ஒன்பது ஒன்று')).toBe('442791');
     expect(spokenCode('௪௨௭௯௧௩')).toBe('427913');
+    expect(spokenCode('നാല് രണ്ട് ഏഴ് ഒമ്പത് ഒന്ന് മൂന്ന്')).toBe('427913');
+    expect(spokenCode('నాలుగు రెండు ఏడు తొమ్మిది ఒకటి మూడు')).toBe('427913');
+    expect(spokenCode('ನಾಲ್ಕು ಎರಡು ಏಳು ಒಂಬತ್ತು ಒಂದು ಮೂರು')).toBe('427913');
   });
   it('rejects anything that is not exactly 6 digits', () => {
     expect(spokenCode('four two seven')).toBe('');

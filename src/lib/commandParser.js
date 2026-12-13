@@ -494,8 +494,8 @@ export function isFiller(input) {
   return !t || FILLERS.has(t) || /^(?:h?m+|u+h*m*|a+h+|e+r+m*)$/u.test(t);
 }
 
-const YES = new Set(['yes', 'yeah', 'yep', 'yup', 'ya', 'haan', 'ok', 'okay', 'sure', 'lock', 'final', 'confirm', 'confirmed', 'correct', 'right', 'fine', 'proceed', 'हां', 'हाँ', 'हा', 'han', 'haa', 'haanji', 'जी', 'ठीक', 'सही', 'कन्फर्म', 'ओके', 'पुष्टि', 'पक्का', 'बिल्कुल', 'लॉक', 'ஆம்', 'ஆமா', 'ஆமாம்', 'சரி', 'ஓகே', 'உறுதி', 'கண்டிப்பா', 'லாக்']);
-const NO_WORDS = new Set(['no', 'nope', 'nah', 'cancel', 'wrong', 'again', 'not', 'dont', 'don', 'नहीं', 'ना', 'गलत', 'रद्द', 'दोबारा', 'இல்லை', 'வேண்டாம்', 'தவறு', 'மீண்டும்']);
+const YES = new Set(['yes', 'yeah', 'yep', 'yup', 'ya', 'haan', 'ok', 'okay', 'sure', 'lock', 'final', 'confirm', 'confirmed', 'correct', 'right', 'fine', 'proceed', 'हां', 'हाँ', 'हा', 'han', 'haa', 'haanji', 'जी', 'ठीक', 'सही', 'कन्फर्म', 'ओके', 'पुष्टि', 'पक्का', 'बिल्कुल', 'लॉक', 'ஆம்', 'ஆமா', 'ஆமாம்', 'சரி', 'ஓகே', 'உறுதி', 'கண்டிப்பா', 'லாக்', 'അതെ', 'ശരി', 'ഉവ്വ്', 'అవును', 'సరే', 'ಹೌದು', 'ಸರಿ']);
+const NO_WORDS = new Set(['no', 'nope', 'nah', 'cancel', 'wrong', 'again', 'not', 'dont', 'don', 'नहीं', 'ना', 'गलत', 'रद्द', 'दोबारा', 'இல்லை', 'வேண்டாம்', 'தவறு', 'மீண்டும்', 'ഇല്ല', 'വേണ്ട', 'కాదు', 'వద్దు', 'ಇಲ್ಲ', 'ಬೇಡ']);
 
 /** For confirmation questions: 'yes' | 'no' | null. A "no" word wins ("no, try again"). */
 export function parseYesNo(input) {
@@ -568,12 +568,12 @@ export function parseDictationCommand(input, lang = 'en-IN') {
 }
 
 const LANGUAGE_WORDS = {
-  'en-IN': ['english', 'angrezi', 'angreji', 'inglish', 'englis', 'ingles', 'इंग्लिश', 'अंग्रेज़ी', 'इंगलिश', 'इंग्लिश', 'अंग्रेजी', 'அங்கிலம்', 'ஆங்கிலம்', 'இங்கிலீஷ்'],
-  'hi-IN': ['hindi', 'hindee', 'hindhi', 'हिंदी', 'हिन्दी', 'இந்தி', 'ஹிந்தி', 'hinglish', 'हिंग्लिश'],
-  'ta-IN': ['tamil', 'thamizh', 'tamizh', 'tamel', 'thamil', 'தமிழ்', 'तमिल'],
-  'te-IN': ['telugu', 'తెలుగు', 'तेलुगु', 'தெலுங்கு'],
-  'kn-IN': ['kannada', 'ಕನ್ನಡ', 'कन्नड़', 'कन्नड', 'கன்னடம்'],
-  'ml-IN': ['malayalam', 'മലയാളം', 'मलयालम', 'மலையாளம்'],
+  'en-IN': ['english', 'angrezi', 'angreji', 'inglish', 'englis', 'ingles', 'इंग्लिश', 'अंग्रेज़ी', 'इंगलिश', 'इंग्लिश', 'अंग्रेजी', 'அங்கிலம்', 'ஆங்கிலம்', 'இங்கிலீஷ்', 'ഇംഗ്ലീഷ്', 'ఇంగ్లీష్', 'ఇంగ్లిష్', 'ಇಂಗ್ಲಿಷ್', 'ಇಂಗ್ಲೀಷ್'],
+  'hi-IN': ['hindi', 'hindee', 'hindhi', 'हिंदी', 'हिन्दी', 'இந்தி', 'ஹிந்தி', 'hinglish', 'हिंग्लिश', 'ഹിന്ദി', 'హిందీ', 'ಹಿಂದಿ'],
+  'ta-IN': ['tamil', 'thamizh', 'tamizh', 'tamel', 'thamil', 'தமிழ்', 'तमिल', 'തമിഴ്', 'తమిళం', 'తమిళ్', 'ತಮಿಳು'],
+  'te-IN': ['telugu', 'తెలుగు', 'तेलुगु', 'தெலுங்கு', 'തെലുങ്ക്', 'ತೆಲುಗು'],
+  'kn-IN': ['kannada', 'ಕನ್ನಡ', 'कन्नड़', 'कन्नड', 'கன்னடம்', 'കന്നഡ', 'కన్నడ'],
+  'ml-IN': ['malayalam', 'മലയാളം', 'मलयालम', 'மலையாளம்', 'మలయాళం', 'ಮಲಯಾಳಂ'],
   'mr-IN': ['marathi', 'मराठी'],
   'bn-IN': ['bengali', 'bangla', 'বাংলা', 'बांग्ला', 'बंगाली'],
   'gu-IN': ['gujarati', 'ગુજરાતી', 'गुजराती'],
