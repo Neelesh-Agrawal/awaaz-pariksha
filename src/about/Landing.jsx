@@ -27,8 +27,8 @@ function Dictation() {
         {Array.from({ length: 28 }).map((_, i) => <span key={i} style={{ animationDelay: `${(i % 7) * 0.09}s` }} />)}
       </div>
       <p className="lp-dict-text" aria-hidden="true">
-        {LINE.map((w, i) => <span key={i} className={i < n ? 'on' : ''}>{w} </span>)}
-        {!done && <span className="lp-caret" />}
+        {LINE.slice(0, Math.min(n, LINE.length)).map((w, i) => <span key={i} className="on">{i ? ' ' : ''}{w}</span>)}
+        <span className={`lp-caret${done ? ' is-done' : ''}`} />
       </p>
       <p className="sr-only">Photosynthesis is how green plants make their own food using sunlight and water. Sealed.</p>
       <p className={`lp-seal${done ? ' on' : ''}`} aria-hidden="true"><span className="lp-tick">✓</span> Sealed · 18BE 706C</p>

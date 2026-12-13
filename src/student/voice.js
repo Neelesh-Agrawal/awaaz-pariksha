@@ -141,3 +141,72 @@ function listenOnce(Rec, lang, timeoutMs) {
 
 /** Digits read in two groups: "4 2 7, 9 1 3". */
 export const sayDigits = (code) => `${code.slice(0, 3).split('').join(' ')}, ${code.slice(3).split('').join(' ')}`;
+
+// ── the wake word: "Awaaz" starts the voice guide without a click ──
+// Runs only while the guide is idle, and only once the microphone is already allowed (so the
+// page never asks for the microphone by itself). Chrome ends a continuous session now and then;
+// it is restarted while the wake word is wanted.
+import { findWake } from '../lib/commandParser.js';
+
+export async function micAllowed() {
+  try {
+    const p = await navigator.permissions?.query({ name: 'microphone' });
+    return p?.state === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/** startWake({ lang, onWake(rest) }) → stop(). onWake gets the words said after "Awaaz" (may be ''). */
+export function startWake({ lang = 'en-IN', onWake }) {
+  const Rec = SR();
+  if (!Rec) return () => {};
+  let alive = true;
+  let rec = null;
+  let fired = false;
+  const run = () => {
+    if (!alive) return;
+    rec = new Rec();
+    rec.lang = lang;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      if (fired) return;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const text = e.results[i][0].transcript;
+        const w = findWake(text);
+        if (w.found && e.results[i].isFinal) {
+          fired = true;
+          alive = false;
+          try {
+            rec.abort();
+          } catch {
+            /* ignore */
+          }
+          onWake(w.rest);
+          return;
+        }
+      }
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alive = false;
+    };
+    rec.onend = () => {
+      if (alive) setTimeout(run, 400);
+    };
+    try {
+      rec.start();
+    } catch {
+      if (alive) setTimeout(run, 1000);
+    }
+  };
+  run();
+  return () => {
+    alive = false;
+    try {
+      rec?.abort();
+    } catch {
+      /* ignore */
+    }
+  };
+}

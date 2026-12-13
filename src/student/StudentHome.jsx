@@ -10,7 +10,7 @@ import { parseYesNo, parseLanguage } from '../lib/commandParser.js';
 import { studentChoice } from '../lib/voiceNav.js';
 import { HOME_PROMPTS, START_WORDS, CONTINUE_WORDS, RESET_WORDS } from './homePrompts.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
-import { speak, listen, stopVoice, canListen } from './voice.js';
+import { speak, listen, stopVoice, canListen, startWake, micAllowed } from './voice.js';
 import { navigate, currentPath, onNavigate } from '../lib/nav.js';
 import { Masthead, TabBar, MicButton, Empty, StatusBar, useOnline } from '../ui/Shell.jsx';
 import Receipt from '../ui/Receipt.jsx';
@@ -440,6 +440,27 @@ export default function StudentHome() {
     begin((id) => (tab === 'practice' ? practiceVoice(id) : tab === 'results' ? resultsVoice(id) : step !== 'code' && test ? askName(test, id) : askCode(id)));
     return undefined;
   };
+  // Wake word: after the first start, saying "Awaaz" wakes the guide again (no click needed).
+  const wakeRef = useRef(null);
+  wakeRef.current = (rest) => {
+    setStarted(true);
+    const c = studentChoice(rest);
+    begin((id) => (c === 'practice' ? practiceVoice(id) : c === 'results' ? resultsVoice(id) : tab === 'practice' ? practiceVoice(id) : tab === 'results' ? resultsVoice(id) : step !== 'code' && test ? askName(test, id) : askCode(id)));
+  };
+  useEffect(() => {
+    if (!started || voice !== 'off' || !canListen()) return undefined;
+    let stop = () => {};
+    let cancelled = false;
+    micAllowed().then((ok) => {
+      if (!ok || cancelled) return;
+      stop = startWake({ lang: langRef.current, onWake: (rest) => wakeRef.current(rest) });
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [started, voice, lang]);
+
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') return quiet();
@@ -508,6 +529,8 @@ export default function StudentHome() {
           </div>
         )}
 
+        <div className="s-layout">
+        <div className="s-col">
         {tab === 'test' && (
           <section className="s-card" aria-labelledby="join-h">
             {unfinished && step === 'code' && (
@@ -517,6 +540,11 @@ export default function StudentHome() {
               </div>
             )}
 
+            <ol className="s-steps" aria-label="Steps">
+              <li className={step === 'code' ? 'is-now' : 'is-done'}><span>1</span>Test code</li>
+              <li className={step === 'name' || step === 'pick' ? 'is-now' : ['joining', 'waiting'].includes(step) ? 'is-done' : ''}><span>2</span>Your name</li>
+              <li className={['joining', 'waiting'].includes(step) ? 'is-now' : ''}><span>3</span>Start</li>
+            </ol>
             {step === 'code' && (
               <form className="s-form" onSubmit={onCode} noValidate>
                 <h1 id="join-h" className="s-title">Your test code</h1>
@@ -647,15 +675,45 @@ export default function StudentHome() {
           </section>
         )}
 
-        <details className="s-more s-helpers">
-          <summary>Help for teachers and helpers</summary>
-          <ul>
-            <li>To start voice: press any key, or tap anywhere that is not a button or box. Browsers allow no sound before that first touch.</li>
-            <li>The student says the code (in parts is fine), then their name, then “yes”. The test starts by itself.</li>
-            <li>Words that work any time: “practice”, “my results”, “Hindi”, “English”. Escape stops speaking.</li>
-            <li>During the test: “Awaaz, read my answer”, “change water to oxygen”, “Awaaz, undo”, “next question”, “submit”.</li>
-          </ul>
-        </details>
+        </div>
+        <aside className="s-side">
+          {tab === 'test' && (
+            <Section title="How it works" id="sec-how">
+              <ol className="s-how">
+                <li><strong>Hear each question.</strong> The app reads it aloud.</li>
+                <li><strong>Answer by speaking.</strong> Your words are written exactly as you say them.</li>
+                <li><strong>Check and fix.</strong> “Awaaz, read my answer”, or “change water to oxygen”.</li>
+                <li><strong>Submit.</strong> Say “submit”. Your answers are sealed and sent to your teacher.</li>
+              </ol>
+            </Section>
+          )}
+          {tab === 'practice' && (
+            <Section title="Things you can say" id="sec-say">
+              <ul className="s-say">
+                <li><q>Awaaz, read my answer</q></li>
+                <li><q>Change carbon dioxide to CO2</q></li>
+                <li><q>Awaaz, undo</q></li>
+                <li><q>Next question</q> · <q>Go to question 4</q></li>
+                <li><q>Read the options</q> · <q>Lock it</q></li>
+                <li><q>Time left</q> · <q>Where am I</q></li>
+              </ul>
+            </Section>
+          )}
+          {tab === 'results' && (
+            <Section title="About your results" id="sec-res">
+              <p className="s-help">Your teacher checks every answer. A computer suggests marks and quotes your own words; your teacher decides. Say “my results” any time to hear them.</p>
+            </Section>
+          )}
+          <Section title="For teachers and parents" id="sec-help">
+            <ul className="s-help-list">
+              <li><strong>Starting:</strong> press any key, or tap anywhere that is not a button. Browsers allow no sound before that first touch. After that, saying “Awaaz” wakes the voice guide.</li>
+              <li><strong>Joining:</strong> the student says the code (in parts is fine), their name, then “yes”. The test starts by itself.</li>
+              <li><strong>Any time:</strong> “practice”, “my results”, “Hindi”, “English”. Escape stops speaking.</li>
+              <li><strong>During the test:</strong> “Awaaz, read my answer”, “change water to oxygen”, “Awaaz, undo”, “next question”, “submit”.</li>
+            </ul>
+          </Section>
+        </aside>
+        </div>
       </main>
       <StatusBar
         items={[
@@ -665,5 +723,22 @@ export default function StudentHome() {
         ]}
       />
     </div>
+  );
+}
+
+/** A section that shows all its information, and folds away with a clear Hide / Show button. */
+function Section({ title, id, children, startOpen = true }) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <section className={`s-section${open ? ' is-open' : ''}`} aria-labelledby={`${id}-h`}>
+      <div className="s-section-head">
+        <h2 id={`${id}-h`}>{title}</h2>
+        <button type="button" className="s-section-toggle" aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen(!open)}>
+          {open ? 'Hide' : 'Show'}
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+      </div>
+      {open && <div className="s-section-body" id={`${id}-body`}>{children}</div>}
+    </section>
   );
 }

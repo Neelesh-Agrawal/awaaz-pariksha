@@ -253,19 +253,20 @@ export default function TestPage({ store, id, reload }) {
             <li key={k} className={`tp-q${visual ? ' is-visual' : ''}`}>
               <fieldset disabled={published}>
                 <legend className="sr-only">Question {k + 1}</legend>
-                <div className="tp-q-top">
+                <div className="tp-q-head">
                   <span className="tp-n" aria-hidden="true">{k + 1}</span>
-                  <label className="sr-only" htmlFor={`q-${k}`}>Question {k + 1}, read aloud to the student</label>
-                  <textarea id={`q-${k}`} className="tp-q-text" rows={2} value={q.text} onChange={(e) => editQ(k, { text: e.target.value })} placeholder="Type the question, as it should be read aloud" />
+                  <span className="tp-q-label">Question {k + 1}{q.concept ? <span className="tp-q-concept"> · {q.concept}</span> : null}</span>
                   <div className="tp-q-meta">
                     <label className="sr-only" htmlFor={`qt-${k}`}>Type</label>
                     <select id={`qt-${k}`} value={q.type} disabled={taken > 0} onChange={(e) => editQ(k, e.target.value === 'mcq' ? { type: 'mcq', options: q.options.length ? q.options : ['', '', '', ''] } : { type: 'text', options: [], answer_index: -1 })}>
                       <option value="text">Spoken answer</option>
                       <option value="mcq">Multiple choice</option>
                     </select>
-                    <label className="tp-marks"><input type="number" min={0} step={0.5} value={q.marks} onChange={(e) => editQ(k, { marks: Number(e.target.value) })} aria-label={`Marks for question ${k + 1}`} /> marks</label>
+                    <label className="tp-marks"><input type="number" min={0} step={0.5} value={q.marks} onChange={(e) => editQ(k, { marks: Number(e.target.value) })} aria-label={`Marks for question ${k + 1}`} /><span>marks</span></label>
                   </div>
                 </div>
+                <label className="sr-only" htmlFor={`q-${k}`}>Question {k + 1}, read aloud to the student</label>
+                <textarea id={`q-${k}`} className="tp-q-text" rows={2} value={q.text} onChange={(e) => editQ(k, { text: e.target.value })} placeholder="Type the question, as it should be read aloud" />
                 {visual && <p className="f-error">Needs eyes to answer: rewrite it so it can be heard, as boards do for blind students.</p>}
 
                 {q.type === 'mcq' && (

@@ -41,9 +41,10 @@
 .lp-wave.is-done span { animation: none; height: 3px; background: var(--line-strong); }
 @keyframes lp-wave { 0%, 100% { height: 5px; } 50% { height: 22px; } }
 .lp-dict-text { font-size: 1.15rem; min-height: 102px; }
-.lp-dict-text span { opacity: 0; transition: opacity .2s; }
-.lp-dict-text span.on { opacity: 1; }
-.lp-caret { display: inline-block; width: 2px; height: 1.1em; background: var(--ink); vertical-align: -3px; animation: lp-blink 1s step-end infinite; opacity: 1 !important; }
+.lp-dict-text span.on { animation: lp-word .25s ease-out; }
+@keyframes lp-word { from { opacity: 0; } to { opacity: 1; } }
+.lp-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 3px; background: var(--brand); vertical-align: -3px; animation: lp-blink 1s step-end infinite; }
+.lp-caret.is-done { display: none; }
 @keyframes lp-blink { 50% { opacity: 0; } }
 .lp-seal { color: var(--green); font-weight: 700; opacity: 0; transition: opacity .3s; }
 .lp-seal.on { opacity: 1; }
@@ -117,3 +118,4 @@
 .pv-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; font-family: var(--font); font-size: .9rem; font-weight: 700; }
 .pv-sec ul { margin: 0; padding-left: 62px; display: grid; gap: 8px; }
 .pv-sec li { line-height: 1.6; }
+@media (prefers-reduced-motion: reduce) { .lp-dict-text span.on { animation: none; } }

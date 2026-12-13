@@ -18,7 +18,7 @@ import { sha256Hex } from '../lib/audioStore.js';
 import Receipt from '../ui/Receipt.jsx';
 import { teacherCommand, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
-import { speak, listen, stopVoice, canListen } from '../student/voice.js';
+import { speak, listen, stopVoice, canListen, startWake, micAllowed } from '../student/voice.js';
 import { Masthead, TabBar, MicButton, VoiceDock, PageHead, Empty, Stat, StatusBar, useOnline, useAiStatus } from '../ui/Shell.jsx';
 import { toast, confirmDialog } from '../ui/feedback.jsx';
 import { SignIn, Onboard, Profile } from './pages/Account.jsx';
@@ -249,7 +249,8 @@ export default function TeacherApp() {
     }
     return '';
   };
-  const onMic = async () => {
+  const onMic = async (initial = '') => {
+    if (typeof initial !== 'string') initial = '';
     if (voice !== 'off') return voiceOff('Voice is off.');
     if (!canListen()) return setDock({ said: 'This browser cannot hear speech. Use Google Chrome, or click instead.', heard: '' });
     const id = ++voiceRun.current;
@@ -257,7 +258,8 @@ export default function TeacherApp() {
     setDock({ said: 'Listening. Say what you want, like “open class 8 B”. Say “stop” to end.', heard: '' });
     while (id === voiceRun.current) {
       setVoice('listening');
-      const heard = await listen({ lang: 'en-IN', timeoutMs: 10000 });
+      const heard = initial || (await listen({ lang: 'en-IN', timeoutMs: 10000 }));
+      initial = '';
       if (id !== voiceRun.current) return undefined;
       if (!heard) {
         quietTurns++;
@@ -290,6 +292,23 @@ export default function TeacherApp() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  // Wake word: saying "Awaaz" (or "Awaaz, open class 8 B") starts voice, no click needed.
+  // Only while voice is idle, and only once the microphone is already allowed.
+  const onMicRef = useRef(onMic);
+  onMicRef.current = onMic;
+  useEffect(() => {
+    if (voice !== 'off' || !me || !canListen()) return undefined;
+    let stop = () => {};
+    let cancelled = false;
+    micAllowed().then((ok) => {
+      if (!ok || cancelled) return;
+      stop = startWake({ onWake: (rest) => onMicRef.current(rest) });
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [voice, me]);
 
   const signOut = async () => {
     if (demo) {
@@ -374,7 +393,7 @@ export default function TeacherApp() {
         state={voice}
         said={dock.said}
         heard={dock.heard}
-        hint="Try: “open tests”, “open class 8 B”, “how did the class do”"
+        hint="Say “Awaaz” any time, or press Voice (Alt+V). Try “open class 8 B”, “how did the class do”."
         onMic={onMic}
         onClose={voice === 'off' ? () => setDock({ said: '', heard: '' }) : undefined}
       />
@@ -1184,6 +1203,20 @@ function testInsights(test, attempts, marks, studentsByClass) {
   return { subs: subs.length, marked: marked.length, perQ, topMissed, avg, max, byConcept, needHelp, aiCheck };
 }
 
+/** A small ring chart: value of total, with a big number in the middle. */
+function Ring({ value, total, label, size = 92 }) {
+  const pct = total ? Math.max(0, Math.min(1, value / total)) : 0;
+  const r = 38;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg className="an-ring" width={size} height={size} viewBox="0 0 92 92" role="img" aria-label={label}>
+      <circle cx="46" cy="46" r={r} fill="none" stroke="var(--paper-2)" strokeWidth="9" />
+      <circle cx="46" cy="46" r={r} fill="none" stroke="var(--brand)" strokeWidth="9" strokeLinecap="round" strokeDasharray={`${c * pct} ${c}`} transform="rotate(-90 46 46)" />
+      <text x="46" y="52" textAnchor="middle" className="an-ring-text">{Math.round(pct * 100)}%</text>
+    </svg>
+  );
+}
+
 function AnalyticsTab({ data }) {
   const { tests, classes, attempts, counts, marks, loaded } = data;
   const live = tests.filter((t) => t.status === 'published');
@@ -1204,91 +1237,108 @@ function AnalyticsTab({ data }) {
   const subs = attempts.filter((a) => a.test_id === chosen.id && a.submitted_at);
   const mins = subs.filter((a) => a.started_at).map((a) => (Date.parse(a.submitted_at) - Date.parse(a.started_at)) / 60000);
   const avgMin = mins.length ? Math.round(mins.reduce((x, y) => x + y, 0) / mins.length) : null;
-  const pctSub = size ? Math.round((subs.length / size) * 100) : 0;
   const cls = classes.find((c) => c.id === chosen.class_id);
+  const avgPct = ins.marked && ins.max ? Math.round((ins.avg / ins.max) * 100) : null;
   return (
-    <div className="an">
-      <div className="an-head">
+    <div className="an2">
+      <div className="an2-head">
         <div>
-          <h1>Analytics</h1>
-          <p className="muted">How a class did on one test, and what to teach again.</p>
+          <p className="an2-eyebrow">Analytics · {className(cls)}</p>
+          <h1>{chosen.title}</h1>
         </div>
-        <label className="an-pick">
-          <span>Test</span>
+        <label className="an2-pick">
+          <span className="sr-only">Choose a test</span>
           <select value={chosen.id} onChange={(e) => setPick(e.target.value)}>
             {live.map((t) => <option key={t.id} value={t.id}>{t.title} · {className(classes.find((c) => c.id === t.class_id))}</option>)}
           </select>
         </label>
       </div>
 
-      <section className="an-sec" aria-labelledby="an-glance">
-        <h2 id="an-glance">At a glance <span className="an-sub">{chosen.title} · {className(cls)}</span></h2>
-        <dl className="an-glance">
-          <div><dt>Submitted</dt><dd><strong>{subs.length}</strong> of {size}</dd><span className="an-meter" aria-hidden="true"><span style={{ width: `${pctSub}%` }} /></span></div>
-          <div><dt>Class average</dt><dd>{ins.marked ? <><strong>{fmt(ins.avg)}</strong> of {ins.max}</> : <span className="muted">after marks are approved</span>}</dd></div>
-          <div><dt>Marked</dt><dd><strong>{ins.marked}</strong> of {subs.length}</dd></div>
-          <div><dt>Average time</dt><dd>{avgMin == null ? <span className="muted">—</span> : <><strong>{avgMin}</strong> min</>}</dd></div>
-        </dl>
-      </section>
+      <div className="an2-kpis">
+        <section className="an2-card an2-kpi is-ring" aria-label="Submitted">
+          <Ring value={subs.length} total={size} label={`${subs.length} of ${size} submitted`} />
+          <div><p className="an2-label">Submitted</p><p className="an2-big">{subs.length}<small> / {size}</small></p></div>
+        </section>
+        <section className="an2-card an2-kpi" aria-label="Class average">
+          <p className="an2-label">Class average</p>
+          {ins.marked ? <p className="an2-big">{fmt(ins.avg)}<small> / {ins.max}</small></p> : <p className="an2-wait">After marks are approved</p>}
+          {avgPct != null && <span className="an2-meter" aria-hidden="true"><span style={{ width: `${avgPct}%` }} /></span>}
+        </section>
+        <section className="an2-card an2-kpi" aria-label="Marked">
+          <p className="an2-label">Marked</p>
+          <p className="an2-big">{ins.marked}<small> / {subs.length}</small></p>
+          <p className="an2-cap">{subs.length - ins.marked ? `${subs.length - ins.marked} still to check` : 'All checked'}</p>
+        </section>
+        <section className="an2-card an2-kpi" aria-label="Average time">
+          <p className="an2-label">Average time</p>
+          <p className="an2-big">{avgMin == null ? '—' : avgMin}<small>{avgMin == null ? '' : ' min'}</small></p>
+          <p className="an2-cap">{chosen.duration_min ? `of ${chosen.duration_min} min allowed` : 'no time limit'}</p>
+        </section>
+      </div>
 
       {!ins.marked ? (
-        <section className="an-sec">
-          <p className="muted">Approve the marks in Results to see how the class did on each question.</p>
-          <a className="ui-linkbtn" href={`/teacher/results/${chosen.id}`}>Open the results of this test →</a>
+        <section className="an2-card an2-empty">
+          <h2>Approve marks to see the details</h2>
+          <p className="muted">Once marks are approved in Results, this page shows each question, what to teach again and who needs help.</p>
+          <a className="btn primary" href={`/teacher/results/${chosen.id}`}>Open the results</a>
         </section>
       ) : (
-        <>
-          <section className="an-sec" aria-labelledby="an-q">
-            <h2 id="an-q">Question by question</h2>
-            <ol className="an-qs">
+        <div className="an2-grid">
+          <section className="an2-card" aria-labelledby="an2-q">
+            <div className="an2-card-head"><h2 id="an2-q">Question by question</h2><span className="an2-cap">average mark, as a share of each question</span></div>
+            <ol className="an2-qs">
               {ins.perQ.map((q) => (
                 <li key={q.n}>
-                  <span className="an-qn">Q{q.n}</span>
-                  <span className="an-qtext">{q.concept || q.text}</span>
-                  <span className="an-bar" aria-hidden="true"><span style={{ width: `${q.pct || 0}%` }} className={q.pct != null && q.pct < 50 ? 'low' : ''} /></span>
-                  <span className="an-qval">
-                    {q.answered === 0 && !q.avg ? <span className="muted">not answered</span> : <><strong>{q.pct}%</strong> <span className="muted">· {fmt(q.avg)}/{q.max}</span></>}
-                    {q.blank > 0 && q.answered > 0 && <span className="muted"> · {q.blank} left blank</span>}
-                  </span>
+                  <span className="an2-qn">Q{q.n}</span>
+                  <div className="an2-qmain">
+                    <div className="an2-qrow">
+                      <span className="an2-qtext">{q.concept || q.text}</span>
+                      <span className="an2-qval">{q.answered === 0 && !q.avg ? <span className="muted">not answered</span> : <><strong>{q.pct}%</strong><span className="muted"> · {fmt(q.avg)}/{q.max}</span></>}</span>
+                    </div>
+                    <span className="an2-bar" aria-hidden="true"><span style={{ width: `${q.pct || 0}%` }} className={q.pct != null && q.pct < 50 ? 'low' : ''} /></span>
+                  </div>
                 </li>
               ))}
             </ol>
           </section>
 
-          {ins.topMissed.length > 0 && (
-            <section className="an-sec" aria-labelledby="an-teach">
-              <h2 id="an-teach">What to teach again</h2>
-              <p className="muted">Marking points most students did not get.</p>
-              <ul className="an-list">
-                {ins.topMissed.map((m) => (
-                  <li key={`${m.q}-${m.point}`}><span className="an-qn">Q{m.q}</span><span>{m.point}</span><span className="muted">missed by {m.missed} of {m.seen}</span></li>
-                ))}
-              </ul>
+          <div className="an2-side">
+            <section className="an2-card" aria-labelledby="an2-teach">
+              <div className="an2-card-head"><h2 id="an2-teach">What to teach again</h2></div>
+              {ins.topMissed.length ? (
+                <ol className="an2-list">
+                  {ins.topMissed.map((m, i) => (
+                    <li key={`${m.q}-${m.point}`}><span className="an2-dot">{i + 1}</span><div><p>{m.point}</p><p className="an2-cap">Q{m.q} · missed by {m.missed} of {m.seen}</p></div></li>
+                  ))}
+                </ol>
+              ) : <p className="muted">Nothing stands out.</p>}
             </section>
-          )}
 
-          <section className="an-sec" aria-labelledby="an-help">
-            <h2 id="an-help">Students who need help</h2>
-            {ins.needHelp.length ? (
-              <ul className="an-list">
-                {ins.needHelp.map((x) => (
-                  <li key={x.a.id}>
-                    <a href={`/teacher/results/${chosen.id}/${x.a.id}`}>{x.student?.name || 'Student'}</a>
-                    <span className="muted">Roll {x.student?.roll} · weakest: {x.weakest}</span>
-                    <span><strong>{fmt(x.total)}</strong>/{ins.max}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="muted">No marked student is under half marks.</p>}
-          </section>
+            <section className="an2-card" aria-labelledby="an2-help">
+              <div className="an2-card-head"><h2 id="an2-help">Students who need help</h2></div>
+              {ins.needHelp.length ? (
+                <ul className="an2-list">
+                  {ins.needHelp.map((x) => (
+                    <li key={x.a.id}>
+                      <span className="an2-av" aria-hidden="true">{(x.student?.name || '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('')}</span>
+                      <div><p><a href={`/teacher/results/${chosen.id}/${x.a.id}`}>{x.student?.name || 'Student'}</a> · <strong>{fmt(x.total)}/{ins.max}</strong></p><p className="an2-cap">Roll {x.student?.roll} · weakest: {x.weakest}</p></div>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="muted">No marked student is under half marks.</p>}
+            </section>
 
-          <section className="an-sec" aria-labelledby="an-ai">
-            <h2 id="an-ai">You and the AI</h2>
-            {ins.aiCheck.total ? (
-              <p className="an-line">You changed <strong>{ins.aiCheck.changed}</strong> of {ins.aiCheck.total} suggested marks ({Math.round((ins.aiCheck.changed / ins.aiCheck.total) * 100)}%): {ins.aiCheck.up} raised, {ins.aiCheck.down} lowered. Every change is logged with the time.</p>
-            ) : <p className="muted">No AI-suggested marks approved yet.</p>}
-          </section>
-        </>
+            <section className="an2-card an2-ai" aria-labelledby="an2-ai">
+              <div className="an2-card-head"><h2 id="an2-ai">You and the AI</h2></div>
+              {ins.aiCheck.total ? (
+                <div className="an2-ai-row">
+                  <Ring value={ins.aiCheck.changed} total={ins.aiCheck.total} size={72} label={`${ins.aiCheck.changed} of ${ins.aiCheck.total} AI marks changed`} />
+                  <p>You changed <strong>{ins.aiCheck.changed}</strong> of {ins.aiCheck.total} suggested marks: {ins.aiCheck.up} raised, {ins.aiCheck.down} lowered. Every change is logged.</p>
+                </div>
+              ) : <p className="muted">No AI-suggested marks approved yet.</p>}
+            </section>
+          </div>
+        </div>
       )}
     </div>
   );
