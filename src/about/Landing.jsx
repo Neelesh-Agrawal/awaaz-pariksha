@@ -152,7 +152,6 @@ export default function Landing() {
             </div>
             <AnswerSheet />
           </div>
-          <a className="ed-scroll cv-scroll" href="#day"><span>See how it works</span><span className="ed-arrow" aria-hidden="true">↓</span></a>
         </header>
 
         {/* ── how it works: three moments, each a small picture of the product ── */}
