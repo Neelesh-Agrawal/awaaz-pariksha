@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { studentChoice, teacherCommand } from './voiceNav.js';
+import { studentChoice, teacherCommand, newTestCommand, classRef } from './voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from './demoMode.js';
 import { createLocalStore } from './store/local.js';
 
@@ -99,5 +99,30 @@ describe('marking by voice', () => {
     expect(teacherCommand('add a new class nine c')).toEqual({ type: 'createClass', name: 'Class 9', section: 'C' });
     expect(teacherCommand('create a class')).toMatchObject({ type: 'go', path: '/classes' });
     expect(teacherCommand('create a new test')).toMatchObject({ type: 'go', path: '/new' });
+  });
+});
+
+describe('teacher voice: classes as Chrome writes them, and the New test form', () => {
+  const classes = [{ id: 'a', name: 'Class 8', section: 'B' }, { id: 'b', name: 'Class 7', section: 'A' }];
+  it('reads the section letter however it is written', () => {
+    for (const h of ['create a new class 8B', 'create a new class 8 bee', 'create new class eight be', 'create class 8 b']) {
+      expect(teacherCommand(h, { classes })).toEqual({ type: 'createClass', name: 'Class 8', section: 'B' });
+    }
+    expect(classRef('class nine see')).toEqual({ num: 9, section: 'C' });
+    expect(teacherCommand('open class 8 bee', { classes })).toMatchObject({ type: 'go', path: '/class/a' });
+  });
+  it('a new test can name its class', () => {
+    expect(teacherCommand('new test for class 8 B', { classes })).toMatchObject({ type: 'go', path: '/new', prefill: { classId: 'a' } });
+  });
+  it('fills the form: class, subject, chapters, counts, marks, time, then draft', () => {
+    expect(newTestCommand('select class 8 B', { classes })).toEqual({ type: 'newTest', patch: { classId: 'a' } });
+    expect(newTestCommand('subject science', { classes }).patch).toEqual({ subject: 'Science' });
+    expect(newTestCommand('chapters photosynthesis and respiration', { classes }).patch).toEqual({ chapters: 'Photosynthesis; Respiration' });
+    expect(newTestCommand('three written questions and 2 multiple choice', { classes }).patch).toEqual({ written: 3, mcq: 2 });
+    expect(newTestCommand('total marks twenty five', { classes }).patch).toEqual({ marks: 25 });
+    expect(newTestCommand('forty five minutes', { classes }).patch).toEqual({ minutes: 45 });
+    expect(newTestCommand('class eight bee science chapters photosynthesis 20 marks', { classes }).patch).toEqual({ classId: 'a', subject: 'Science', chapters: 'Photosynthesis', marks: 20 });
+    expect(newTestCommand('class 9 c', { classes }).patch).toEqual({ missingClass: 'Class 9 C' });
+    expect(newTestCommand('draft it with AI', { classes })).toEqual({ type: 'newTest', action: 'draft' });
   });
 });

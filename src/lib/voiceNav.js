@@ -10,6 +10,94 @@ const clean = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+// ── class names as Chrome writes them: "8B", "8 b", "eight bee", "class 8 section be" ──
+const SECTION_WORDS = { a: 'A', ay: 'A', eh: 'A', b: 'B', be: 'B', bee: 'B', bi: 'B', c: 'C', see: 'C', sea: 'C', si: 'C', cee: 'C',
+  d: 'D', dee: 'D', di: 'D', e: 'E', ee: 'E', f: 'F', ef: 'F', eff: 'F', g: 'G', gee: 'G', jee: 'G', ji: 'G', h: 'H', 'ए': 'A', 'बी': 'B', 'सी': 'C', 'डी': 'D' };
+const NUM_WORDS = { zero: 0, one: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
+/** "45", "forty five", "twenty", "a hundred" → number; null if not a number. */
+export function spokenNumber(str) {
+  const w = String(str || '').trim().split(/\s+/).filter(Boolean);
+  if (!w.length) return null;
+  if (/^\d+(\.\d+)?$/.test(w[0])) return Number(w[0]);
+  let n = null;
+  for (const x of w.slice(0, 3)) {
+    const v = x === 'a' && n === null ? null : NUM_WORDS[x];
+    if (v === undefined) break;
+    if (v === null) continue;
+    if (v === 100) n = (n || 1) * 100;
+    else n = (n || 0) + v;
+  }
+  if (n === null) {
+    const p = parseNumber(w[0]);
+    return p == null ? null : p;
+  }
+  return n;
+}
+const CLASS_REF = /\bclass\s+(\d{1,2}|[a-z]+)(?:\s*(?:section\s+)?(\b[a-z]{1,3}\b|बी|ए|सी|डी))?/;
+/** Finds "class 8 B" in what was heard: { num: 8, section: 'B' } (section '' when none), or null. */
+export function classRef(text) {
+  const t = clean(text).replace(/\b(\d+)(?:st|nd|rd|th)\b/g, '$1').replace(/\b(\d+)([a-z])\b/g, '$1 $2');
+  const m = t.match(CLASS_REF);
+  if (!m) return null;
+  const num = /^\d+$/.test(m[1]) ? Number(m[1]) : NUM_WORDS[m[1]];
+  if (num == null || num < 1 || num > 12) return null;
+  const section = m[2] && SECTION_WORDS[m[2]] ? SECTION_WORDS[m[2]] : '';
+  return { num, section };
+}
+/** The class in the list that "class 8 B" names: exact section first; with no section, the only class of that number. */
+export function matchClass(ref, classes = []) {
+  if (!ref) return null;
+  const same = classes.filter((c) => Number((`${c.name}`.match(/\d+/) || [])[0]) === ref.num);
+  if (ref.section) return same.find((c) => clean(c.section) === clean(ref.section)) || null;
+  return same.length === 1 ? same[0] : same.find((c) => !c.section) || null;
+}
+
+// ── the New test form, by voice: fills the fields, or presses Draft / Type / Sample ──
+const SUBJECTS = ['social science', 'computer science', 'mathematics', 'maths', 'math', 'science', 'english', 'hindi', 'tamil', 'history', 'geography', 'civics', 'economics', 'physics', 'chemistry', 'biology', 'evs', 'environmental studies', 'sanskrit', 'general knowledge'];
+const title = (x) => x.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\bEvs\b/, 'EVS');
+const NUM = '(\\d+|(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:\\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen))?)|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)|hundred|a hundred)';
+export function newTestCommand(text, ctx = {}) {
+  const t = clean(text);
+  if (!t) return null;
+  if (/\b(type it (myself|yourself)|empty paper|blank paper|i ll type)\b/.test(t)) return { type: 'newTest', action: 'type' };
+  if (/\bfill (in )?(a |the )?sample\b|\bsample paper\b/.test(t)) return { type: 'newTest', action: 'sample' };
+  if (/\bupload\b/.test(t)) return { type: 'newTest', action: 'upload' };
+  if (/\b(draft|generate)\b|\bwith ai\b|\b(make|create|write) (the |a )?(paper|questions)\b/.test(t)) return { type: 'newTest', action: 'draft' };
+  const patch = {};
+  const ref = classRef(t);
+  if (ref) {
+    const c = matchClass(ref, ctx.classes);
+    if (c) patch.classId = c.id;
+    else patch.missingClass = `Class ${ref.num}${ref.section ? ` ${ref.section}` : ''}`;
+  }
+  const board = t.match(/\b(cbse|icse|state board|nios)\b/);
+  if (board) patch.board = board[1] === 'state board' ? 'State board' : board[1].toUpperCase();
+  const ch = t.match(/\bchapters?\s+(?:is\s+|are\s+|name\s+)?(.+?)(?=\s+(?:subject|board|class|written|multiple|total|time)\b|$)/);
+  if (ch && ch[1].trim()) {
+    // Stop the chapter names before any count ("… 20 marks", "… 3 written questions", "… 30 minutes").
+    const names = ch[1].replace(/\s+(?:\d+|[a-z]+(?:\s+[a-z]+)?)\s+(?:marks?|minutes?|hours?|written|multiple|mcqs?|questions?|objective)\b.*$/, '').replace(/\s+(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty)$/, '').trim();
+    if (names) patch.chapters = title(names.replace(/\s+and\s+/g, '; '));
+  }
+  const subj = t.match(/\bsubject\s+(?:is\s+|as\s+|to\s+)?([a-z ]{2,40}?)(?=\s+(?:chapter|chapters|board|class|written|multiple|total|time)\b|$)/);
+  if (subj) patch.subject = title(subj[1].trim());
+  else {
+    const known = SUBJECTS.find((x) => new RegExp(`\\b${x}\\b`).test(t.replace(/\bchapters?\s+.*$/, '')));
+    if (known) patch.subject = title(known === 'math' || known === 'maths' ? 'mathematics' : known);
+  }
+  let m = t.match(new RegExp(`${NUM}\\s+(?:written|spoken|long|short|long answer|short answer|descriptive)\\s+(?:answer\\s+)?questions?`)) || t.match(new RegExp(`\\bwritten questions?\\s+${NUM}`));
+  if (m && spokenNumber(m[1]) != null) patch.written = spokenNumber(m[1]);
+  m = t.match(new RegExp(`${NUM}\\s+(?:multiple choice|mcqs?|objective)`)) || t.match(new RegExp(`\\b(?:multiple choice|mcqs?)\\s+(?:questions?\\s+)?${NUM}`));
+  if (m && spokenNumber(m[1]) != null) patch.mcq = spokenNumber(m[1]);
+  m = t.match(new RegExp(`\\btotal (?:marks\\s+|of\\s+)?${NUM}`)) || t.match(new RegExp(`${NUM}\\s+marks\\b`));
+  if (m && spokenNumber(m[1]) != null) patch.marks = spokenNumber(m[1]);
+  if (/\b(one|an|1) hour\b/.test(t)) patch.minutes = 60;
+  m = t.match(new RegExp(`${NUM}\\s+minutes?\\b`)) || t.match(new RegExp(`\\btime\\s+(?:is\\s+)?${NUM}`));
+  if (m && spokenNumber(m[1]) != null) patch.minutes = spokenNumber(m[1]);
+  return Object.keys(patch).length ? { type: 'newTest', patch } : null;
+}
+
 // ── student home: Take test · Practice · My results ──
 export function studentChoice(text) {
   const t = clean(text).replace(/\u093C/g, ''); // रिज़ल्ट → रिजल्ट: Chrome writes both
@@ -56,19 +144,27 @@ export function teacherCommand(text, ctx = {}) {
   if (/\b(help|what can i say|commands)\b/.test(t)) return { type: 'help' };
   if (/^(stop|stop listening|voice off|that'?s all|band karo|bas)$/.test(t)) return { type: 'stopVoice' };
   if (/\b(sign|log)\s*(me\s*)?(out|off)\b|\blogout\b|\blogoff\b|\bsignout\b/.test(t)) return { type: 'signout' };
-  // "create class 7 A", "add a new class 9 C", "make a class": with a number, create it; without, open the form.
-  {
-    const m = t.replace(/\bseven\b/g, '7').replace(/\beight\b/g, '8').replace(/\bnine\b/g, '9').replace(/\bten\b/g, '10').replace(/\bsix\b/g, '6')
-      .match(/\b(?:create|add|make|new|start|open a new)\s+(?:a\s+)?(?:new\s+)?class(?:\s+(\d{1,2})(?:\s*([a-z]))?)?\b/);
-    if (m) return m[1] ? { type: 'createClass', name: `Class ${m[1]}`, section: (m[2] || '').toUpperCase() } : { type: 'go', path: '/classes', label: 'Classes. Type the class name in Add a class, or say create class 7 A' };
+  // "create class 8 B" (Chrome may write 8B, "8 bee", "eight be"), "add a new class": with a number, create it.
+  if (/\b(?:create|add|make|new|start|open a new)\s+(?:a\s+)?(?:new\s+)?class\b/.test(t)) {
+    const ref = classRef(t);
+    if (ref) return { type: 'createClass', name: `Class ${ref.num}`, section: ref.section };
+    return { type: 'go', path: '/classes', label: 'Classes. Say create class, then the class and section, like create class 8 B' };
   }
   if (/\bstudent (app|side|view|screen)\b/.test(t)) return { type: 'student' };
-  if (/\b(new|create|make|draft|add) (a )?(new )?(test|paper|question paper|exam)\b/.test(t)) return { type: 'go', path: '/new', label: 'New test' };
+  if (/\b(new|create|make|draft|add|set) (a )?(new )?(test|paper|question paper|exam)\b/.test(t)) {
+    const ref = classRef(t);
+    const c = ref ? matchClass(ref, ctx.classes) : null;
+    return { type: 'go', path: '/new', label: 'New test', prefill: c ? { classId: c.id } : undefined };
+  }
   if (/\b(un ?publish)\b/.test(t)) return { type: 'unpublish' };
   if (/\bpublish\b/.test(t)) return { type: 'publish' };
   if (/\b(read|tell|say|speak)\b.*\b(results?|summary|status|report)\b|\bhow did (the|my) class do\b|\bhow many (have )?submitted\b/.test(t)) return { type: 'summary' };
 
-  // "open class 8 B", "class eight b"
+  // "open class 8 B", "class eight bee"
+  {
+    const c = /\bclass\b/.test(t) ? matchClass(classRef(t), ctx.classes) : null;
+    if (c && !/\b(test|paper)\b/.test(t)) return { type: 'go', path: `/class/${c.id}`, label: `${c.name} ${c.section || ''}`.trim() };
+  }
   const named = t.replace(/\beight\b/g, '8').replace(/\bnine\b/g, '9').replace(/\bten\b/g, '10').replace(/\bseven\b/g, '7').replace(/\bsix\b/g, '6');
   const cls = (ctx.classes || [])
     .map((c) => {
@@ -130,4 +226,4 @@ export function markCommand(t) {
 }
 
 export const TEACHER_VOICE_HELP =
-  'You can say: open classes, create class 7 A, sign out, open tests, results, or analytics. Open class 8 B. Open the photosynthesis test. New test. Publish this test. How did the class do. When marking: suggest marks, read question 2, play question 2, give question 2 three marks, accept question 1, approve all, next student, publish results.';
+  'You can say: open classes, create class 8 B, new test for class 8 B, sign out, open tests, results, or analytics. Open class 8 B. Open the photosynthesis test. New test. Publish this test. How did the class do. On the new test page: class 8 B, subject science, chapters photosynthesis, 3 written questions, 2 multiple choice, 20 marks, 30 minutes, then draft it with AI. When marking: suggest marks, read question 2, play question 2, give question 2 three marks, accept question 1, approve all, next student, publish results.';

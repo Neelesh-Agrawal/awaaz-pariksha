@@ -1,7 +1,7 @@
 // New test, in three short steps on one page: what to test, the shape of the paper, and how to
 // make it (AI draft, upload, or type). No "language of the paper": students hear the paper in the
 // language they choose; versions in other languages are made when the teacher publishes.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { validatePaper, normalizePaperInput } from '../../../shared/paperAgent.js';
 import { parsePaper } from '../../lib/paperParser.js';
 import { fileToText } from '../../lib/pdfText.js';
@@ -117,6 +117,65 @@ export default function NewTest({ store }) {
   };
 
   const num = (setter, min, max) => (e) => setter(Math.max(min, Math.min(max, Number(e.target.value) || 0)));
+
+  // ── by voice: the teacher dashboard's voice loop sends what was heard here (see newTestCommand) ──
+  const voice = useRef(null);
+  voice.current = { classId, subject, chapters, classes, written, mcq, marks, minutes, draft, typeIt, demoFill };
+  const applyVoice = (cmd) => {
+    const v = voice.current;
+    const said = [];
+    if (cmd.action === 'draft') {
+      if (!v.classId || !v.subject || !v.chapters) return `Before drafting, say ${[!v.classId && 'the class', !v.subject && 'the subject', !v.chapters && 'the chapters'].filter(Boolean).join(', ')}.`;
+      v.draft();
+      return 'Drafting the paper with AI. This takes a few seconds.';
+    }
+    if (cmd.action === 'type') {
+      v.typeIt();
+      return 'Opening an empty paper.';
+    }
+    if (cmd.action === 'sample') {
+      v.demoFill();
+      return 'Sample filled in. Say draft it with AI.';
+    }
+    if (cmd.action === 'upload') return 'Choose the file with the Upload a paper button.';
+    const p = cmd.patch || {};
+    const next = { ...v };
+    if (p.missingClass) said.push(`There is no ${p.missingClass} yet. Say create class, then its name, first`);
+    if (p.classId) {
+      setClassId(p.classId);
+      next.classId = p.classId;
+      said.push(className(v.classes.find((c) => c.id === p.classId)));
+    }
+    if (p.subject) { setSubject(p.subject); next.subject = p.subject; said.push(p.subject); }
+    if (p.board) { setBoard(p.board); said.push(p.board); }
+    if (p.chapters) { setChapters(p.chapters); next.chapters = p.chapters; said.push(`Chapters: ${p.chapters.replace(/;/g, ',')}`); }
+    if (p.written != null) { setWritten(Math.max(0, Math.min(30, p.written))); said.push(`${p.written} written questions`); }
+    if (p.mcq != null) { setMcq(Math.max(0, Math.min(30, p.mcq))); said.push(`${p.mcq} multiple choice`); }
+    if (p.marks != null) { setMarks(Math.max(1, Math.min(200, p.marks))); said.push(`${p.marks} marks`); }
+    if (p.minutes != null) { setMinutes(Math.max(0, Math.min(600, p.minutes))); said.push(`${p.minutes} minutes`); }
+    setErrors({});
+    const missing = [!next.classId && 'the class', !next.subject && 'the subject', !next.chapters && 'the chapters'].filter(Boolean);
+    const tail = missing.length ? `Now say ${missing[0]}.` : 'Say draft it with AI when ready.';
+    return `${said.join('. ')}. ${tail}`.replace(/^\. /, '');
+  };
+  const applyRef = useRef(applyVoice);
+  applyRef.current = applyVoice;
+  useEffect(() => {
+    const on = (e) => {
+      e.detail.handled = true;
+      e.detail.done(applyRef.current(e.detail));
+    };
+    window.addEventListener('awaaz:newtest', on);
+    return () => window.removeEventListener('awaaz:newtest', on);
+  }, []);
+  // A class named when the test was asked for ("new test for class 8 B").
+  useEffect(() => {
+    const pre = window.__awaazNewTest;
+    if (pre?.classId && classes.some((c) => c.id === pre.classId)) {
+      setClassId(pre.classId);
+      window.__awaazNewTest = null;
+    }
+  }, [classes]);
 
   return (
     <>

@@ -16,7 +16,7 @@ import { answerText } from '../lib/sentences.js';
 import { totalOf } from '../../shared/markAgent.js';
 import { sha256Hex } from '../lib/audioStore.js';
 import Receipt from '../ui/Receipt.jsx';
-import { teacherCommand, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
+import { teacherCommand, newTestCommand, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen, startWake, micAllowed } from '../student/voice.js';
 import { Masthead, TabBar, MicButton, VoiceDock, PageHead, Empty, Stat, StatusBar, useOnline, useAiStatus } from '../ui/Shell.jsx';
@@ -220,7 +220,20 @@ export default function TeacherApp() {
     const d = dataRef.current;
     const r = routeRef.current;
     if (cmd.type === 'help') return TEACHER_VOICE_HELP;
+    if (cmd.type === 'newTest') {
+      return new Promise((resolve) => {
+        const detail = { ...cmd, handled: false, done: resolve };
+        window.dispatchEvent(new CustomEvent('awaaz:newtest', { detail }));
+        if (!detail.handled) resolve('Open New test first.');
+      });
+    }
     if (cmd.type === 'go') {
+      if (cmd.path === '/new') {
+        window.__awaazNewTest = cmd.prefill || null;
+        go(cmd.path);
+        const c = cmd.prefill && d.classes.find((x) => x.id === cmd.prefill.classId);
+        return `New test${c ? ` for ${className(c)}` : ''}. Say ${c ? '' : 'the class, '}the subject and the chapters, then say draft it with AI.`;
+      }
       go(cmd.path);
       return `Opening ${cmd.label}.`;
     }
@@ -291,7 +304,9 @@ export default function TeacherApp() {
       quietTurns = 0;
       setDock({ said: '', heard });
       setVoice('busy');
-      let cmd = teacherCommand(heard, { classes: dataRef.current.classes, tests: dataRef.current.tests });
+      // On the New test page, the form's own words come first ("class 8 B" selects it there).
+      let cmd = routeRef.current === '/new' ? newTestCommand(heard, { classes: dataRef.current.classes }) : null;
+      if (!cmd) cmd = teacherCommand(heard, { classes: dataRef.current.classes, tests: dataRef.current.tests });
       // In a noisy room the microphone also hears other people. Long talk that names nothing on this
       // dashboard is background chatter: show it, don't send it to the AI, don't answer it.
       const chatter = !cmd && heard.split(/\s+/).length > 9 && !/\b(open|show|go|class|test|result|analytic|mark|publish|create|new|sign|log|help|stop|student|question|approve|accept|read|play)\w*/i.test(heard);
