@@ -344,7 +344,7 @@ export default function TeacherApp() {
   else if (m?.[1] === 'results') page = <ResultsDetail store={store} id={m[2]} data={data} say={say} reload={reload} />;
   else if (tab === 'tests') page = <TestsTab data={data} />;
   else if (tab === 'results') page = <ResultsTab data={data} />;
-  else if (tab === 'analytics') page = <AnalyticsTab data={data} published={published} submitted={submitted} />;
+  else if (tab === 'analytics') page = <AnalyticsTab data={data} />;
   else page = <ClassesTab store={store} data={data} say={say} reload={reload} />;
 
   return (
@@ -942,6 +942,7 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
       await reload();
     } catch (e) {
       setMsg(e.message);
+      toast(e.message, 'error');
     } finally {
       setBusy('');
     }
@@ -951,8 +952,15 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
     say(d.ai ? `Marks suggested in ${Math.round((d.ms || 0) / 100) / 10} seconds. Check each one.` : 'AI marking is off: multiple choice is marked; mark the written answers yourself.');
   });
   const setMark = (n, patch) => run(`q${n}`, async () => {
-    await store.setMark(attemptId, n, patch, Number(questions[n - 1]?.marks) || 0);
+    const max = Number(questions[n - 1]?.marks) || 0;
+    const before = rowOf(n);
+    const row = await store.setMark(attemptId, n, patch, max);
     setDraft((d) => ({ ...d, [n]: undefined }));
+    if (patch.teacher_marks !== undefined) {
+      const accepted = before?.ai_marks != null && Number(patch.teacher_marks) === Number(before.ai_marks);
+      toast(accepted ? `Question ${n}: suggested mark accepted (${fmt(patch.teacher_marks)}/${fmt(max)}).` : `Question ${n}: mark saved (${fmt(patch.teacher_marks)}/${fmt(max)}).`);
+    } else if (patch.comment !== undefined) toast(`Question ${n}: note to the student saved.`);
+    return row;
   });
   markRef.current = (d) => {
     const n = d.q;
@@ -1121,7 +1129,8 @@ function testInsights(test, attempts, marks, studentsByClass) {
     const got = marked.map((a) => rowsOf(a.id).find((r) => r.question_no === i + 1)).filter(Boolean);
     const max = Number(q.marks) || 0;
     const avg = got.length ? got.reduce((s, r) => s + (Number(r.teacher_marks ?? r.ai_marks) || 0), 0) / got.length : null;
-    return { n: i + 1, text: q.text, concept: q.concept || '', max, avg, pct: avg == null || !max ? null : Math.round((avg / max) * 100) };
+    const blank = got.filter((r) => r.ai_detail?.kind === 'empty' || (r.ai_detail?.kind === 'mcq' && r.ai_detail?.chosen == null)).length;
+    return { n: i + 1, text: q.text, concept: q.concept || '', max, avg, blank, answered: got.length - blank, pct: avg == null || !max ? null : Math.round((avg / max) * 100) };
   });
   const missed = new Map();
   for (const a of marked) {
@@ -1175,134 +1184,113 @@ function testInsights(test, attempts, marks, studentsByClass) {
   return { subs: subs.length, marked: marked.length, perQ, topMissed, avg, max, byConcept, needHelp, aiCheck };
 }
 
-function AnalyticsTab({ data, published, submitted }) {
+function AnalyticsTab({ data }) {
   const { tests, classes, attempts, counts, marks, loaded } = data;
   const live = tests.filter((t) => t.status === 'published');
   const [pick, setPick] = useState('');
   if (!loaded) return <p className="muted">Loading…</p>;
-  const students = Object.values(counts).reduce((a, b) => a + b, 0);
-  const finished = attempts.filter((a) => a.submitted_at && a.started_at);
-  const avgMin = finished.length
-    ? Math.round(finished.reduce((s, a) => s + (Date.parse(a.submitted_at) - Date.parse(a.started_at)), 0) / finished.length / 60000)
-    : null;
+  if (!live.length) {
+    return (
+      <>
+        <PageHead title="Analytics" />
+        <Empty title="Nothing to show yet">Publish a test. As students submit and you approve marks, this page shows how the class did and what to teach again.</Empty>
+      </>
+    );
+  }
   const withMarks = live.filter((t) => testInsights(t, attempts, marks).marked > 0);
   const chosen = live.find((t) => t.id === pick) || withMarks[0] || live[0];
-  const ins = chosen ? testInsights(chosen, attempts, marks, data.students) : null;
+  const ins = testInsights(chosen, attempts, marks, data.students);
+  const size = counts[chosen.class_id] || 0;
+  const subs = attempts.filter((a) => a.test_id === chosen.id && a.submitted_at);
+  const mins = subs.filter((a) => a.started_at).map((a) => (Date.parse(a.submitted_at) - Date.parse(a.started_at)) / 60000);
+  const avgMin = mins.length ? Math.round(mins.reduce((x, y) => x + y, 0) / mins.length) : null;
+  const pctSub = size ? Math.round((subs.length / size) * 100) : 0;
+  const cls = classes.find((c) => c.id === chosen.class_id);
   return (
-    <>
-      <PageHead title="Analytics" sub="How your classes are doing, and what to teach again." />
-      <div className="ui-stats">
-        <Stat value={classes.length} label="Classes" />
-        <Stat value={students} label="Students" />
-        <Stat value={published} label="Published tests" />
-        <Stat value={submitted} label="Submissions" tone={submitted ? 'good' : undefined} />
-        <Stat value={avgMin == null ? '—' : `${avgMin} min`} label="Average time to submit" />
+    <div className="an">
+      <div className="an-head">
+        <div>
+          <h1>Analytics</h1>
+          <p className="muted">How a class did on one test, and what to teach again.</p>
+        </div>
+        <label className="an-pick">
+          <span>Test</span>
+          <select value={chosen.id} onChange={(e) => setPick(e.target.value)}>
+            {live.map((t) => <option key={t.id} value={t.id}>{t.title} · {className(classes.find((c) => c.id === t.class_id))}</option>)}
+          </select>
+        </label>
       </div>
 
-      <section className="ui-sheet" aria-labelledby="by-test-h">
-        <div className="ui-sheet-head"><h2 id="by-test-h">Submission by test</h2></div>
-        {live.length ? (
-          <ul className="t-bars">
-            {live.map((t) => {
-              const size = counts[t.class_id] || 0;
-              const done = attempts.filter((a) => a.test_id === t.id && a.submitted_at).length;
-              const pct = size ? Math.round((done / size) * 100) : 0;
-              return (
-                <li key={t.id}>
-                  <span className="t-bars-label"><a href={`/teacher/results/${t.id}`}>{t.title}</a><span className="muted"> · {className(classes.find((c) => c.id === t.class_id))}</span></span>
-                  <span className="ui-bar good" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
-                  <span className="t-bars-num">{done}/{size} · {pct}%</span>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <Empty title="Nothing to show yet">Publish a test to see who joins and submits.</Empty>
-        )}
+      <section className="an-sec" aria-labelledby="an-glance">
+        <h2 id="an-glance">At a glance <span className="an-sub">{chosen.title} · {className(cls)}</span></h2>
+        <dl className="an-glance">
+          <div><dt>Submitted</dt><dd><strong>{subs.length}</strong> of {size}</dd><span className="an-meter" aria-hidden="true"><span style={{ width: `${pctSub}%` }} /></span></div>
+          <div><dt>Class average</dt><dd>{ins.marked ? <><strong>{fmt(ins.avg)}</strong> of {ins.max}</> : <span className="muted">after marks are approved</span>}</dd></div>
+          <div><dt>Marked</dt><dd><strong>{ins.marked}</strong> of {subs.length}</dd></div>
+          <div><dt>Average time</dt><dd>{avgMin == null ? <span className="muted">—</span> : <><strong>{avgMin}</strong> min</>}</dd></div>
+        </dl>
       </section>
 
-      {chosen && (
-        <section className="ui-sheet" aria-labelledby="by-q-h">
-          <div className="ui-sheet-head">
-            <h2 id="by-q-h">Marks by question</h2>
-            {live.length > 1 && (
-              <label className="field t-inline-field"><span className="sr-only">Test</span>
-                <select value={chosen.id} onChange={(e) => setPick(e.target.value)}>{live.map((t) => <option key={t.id} value={t.id}>{t.title}</option>)}</select>
-              </label>
-            )}
-          </div>
-          {ins.marked ? (
-            <>
-              <p className="muted">{chosen.title}: {ins.marked} of {ins.subs} submissions marked · class average <strong>{fmt(ins.avg)}/{ins.max}</strong></p>
-              <ul className="t-bars t-qbars">
-                {ins.perQ.map((q) => (
-                  <li key={q.n}>
-                    <span className="t-bars-label"><strong>Q{q.n}</strong> {q.concept || q.text}</span>
-                    <span className={`ui-bar ${q.pct != null && q.pct < 50 ? 'weak' : 'good'}`} aria-hidden="true"><span style={{ width: `${q.pct || 0}%` }} /></span>
-                    <span className="t-bars-num">{q.pct == null ? '—' : `${fmt(q.avg)}/${q.max} · ${q.pct}%`}</span>
+      {!ins.marked ? (
+        <section className="an-sec">
+          <p className="muted">Approve the marks in Results to see how the class did on each question.</p>
+          <a className="ui-linkbtn" href={`/teacher/results/${chosen.id}`}>Open the results of this test →</a>
+        </section>
+      ) : (
+        <>
+          <section className="an-sec" aria-labelledby="an-q">
+            <h2 id="an-q">Question by question</h2>
+            <ol className="an-qs">
+              {ins.perQ.map((q) => (
+                <li key={q.n}>
+                  <span className="an-qn">Q{q.n}</span>
+                  <span className="an-qtext">{q.concept || q.text}</span>
+                  <span className="an-bar" aria-hidden="true"><span style={{ width: `${q.pct || 0}%` }} className={q.pct != null && q.pct < 50 ? 'low' : ''} /></span>
+                  <span className="an-qval">
+                    {q.answered === 0 && !q.avg ? <span className="muted">not answered</span> : <><strong>{q.pct}%</strong> <span className="muted">· {fmt(q.avg)}/{q.max}</span></>}
+                    {q.blank > 0 && q.answered > 0 && <span className="muted"> · {q.blank} left blank</span>}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          {ins.topMissed.length > 0 && (
+            <section className="an-sec" aria-labelledby="an-teach">
+              <h2 id="an-teach">What to teach again</h2>
+              <p className="muted">Marking points most students did not get.</p>
+              <ul className="an-list">
+                {ins.topMissed.map((m) => (
+                  <li key={`${m.q}-${m.point}`}><span className="an-qn">Q{m.q}</span><span>{m.point}</span><span className="muted">missed by {m.missed} of {m.seen}</span></li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className="an-sec" aria-labelledby="an-help">
+            <h2 id="an-help">Students who need help</h2>
+            {ins.needHelp.length ? (
+              <ul className="an-list">
+                {ins.needHelp.map((x) => (
+                  <li key={x.a.id}>
+                    <a href={`/teacher/results/${chosen.id}/${x.a.id}`}>{x.student?.name || 'Student'}</a>
+                    <span className="muted">Roll {x.student?.roll} · weakest: {x.weakest}</span>
+                    <span><strong>{fmt(x.total)}</strong>/{ins.max}</span>
                   </li>
                 ))}
               </ul>
-              {ins.byConcept.length > 1 && (
-                <div className="t-concepts">
-                  <h3>By concept</h3>
-                  <ul className="t-bars">
-                    {ins.byConcept.map((c) => (
-                      <li key={c.concept}>
-                        <span className="t-bars-label">{c.concept} <span className="muted">· Q{c.qs.join(', Q')}</span></span>
-                        <span className={`ui-bar ${c.pct < 50 ? 'weak' : 'good'}`} aria-hidden="true"><span style={{ width: `${c.pct}%` }} /></span>
-                        <span className="t-bars-num">{c.pct}%</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {ins.topMissed.length > 0 && (
-                <div className="t-missed">
-                  <h3>Teach again: most missed marking points</h3>
-                  <ul>
-                    {ins.topMissed.map((m) => (
-                      <li key={`${m.q}-${m.point}`}><strong>Q{m.q}:</strong> {m.point} <span className="muted">— missed by {m.missed} of {m.seen}</span></li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <div className="t-two">
-                <div className="t-help">
-                  <h3>Students who need help</h3>
-                  {ins.needHelp.length ? (
-                    <ul className="ui-rows">
-                      {ins.needHelp.map((x) => (
-                        <li key={x.a.id}>
-                          <a className="ui-row" href={`/teacher/results/${chosen.id}/${x.a.id}`}>
-                            <span className="ui-row-main">
-                              <span className="ui-row-title">{x.student?.name || 'Student'}{x.student?.roll ? <span className="muted"> · Roll {x.student.roll}</span> : null}</span>
-                              <span className="ui-row-sub">Weakest: {x.weakest}</span>
-                            </span>
-                            <span className="ui-row-end"><strong>{fmt(x.total)}/{ins.max}</strong> <span className="ui-pill warn plain">{x.pct}%</span></span>
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : <p className="muted">No marked student is under half marks.</p>}
-                </div>
-                <div className="t-aicheck">
-                  <h3>You and the AI</h3>
-                  {ins.aiCheck.total ? (
-                    <>
-                      <p className="t-aicheck-num"><strong>{ins.aiCheck.changed}</strong> of {ins.aiCheck.total} AI marks changed by you ({Math.round((ins.aiCheck.changed / ins.aiCheck.total) * 100)}%)</p>
-                      <p className="muted small">{ins.aiCheck.up} raised, {ins.aiCheck.down} lowered. Every change is logged with the time. If you rarely change a mark, spot-check a few answers by listening.</p>
-                    </>
-                  ) : <p className="muted">No AI-suggested marks settled yet.</p>}
-                </div>
-              </div>
-            </>
-          ) : (
-            <Empty title="No marked answers yet">Approve marks in Results to see averages by question and the points students miss most.</Empty>
-          )}
-        </section>
+            ) : <p className="muted">No marked student is under half marks.</p>}
+          </section>
+
+          <section className="an-sec" aria-labelledby="an-ai">
+            <h2 id="an-ai">You and the AI</h2>
+            {ins.aiCheck.total ? (
+              <p className="an-line">You changed <strong>{ins.aiCheck.changed}</strong> of {ins.aiCheck.total} suggested marks ({Math.round((ins.aiCheck.changed / ins.aiCheck.total) * 100)}%): {ins.aiCheck.up} raised, {ins.aiCheck.down} lowered. Every change is logged with the time.</p>
+            ) : <p className="muted">No AI-suggested marks approved yet.</p>}
+          </section>
+        </>
       )}
-    </>
+    </div>
   );
 }
 

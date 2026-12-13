@@ -75,3 +75,18 @@
   .s-cand, .s-paper { flex-wrap: wrap; }
   .s-lang button { padding: 4px 9px; }
 }
+
+/* my results: every test on this device */
+.s-results { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--line); }
+.s-res { padding: 16px 2px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.s-res-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.s-res-title { font-weight: 700; font-size: 1.15rem; }
+.s-res-score { font-size: 1.1rem; color: var(--ink-2); }
+.s-res-score strong { font-family: var(--serif); font-weight: 400; font-size: 2.2rem; color: var(--green); }
+
+/* the one start bar (same page for everyone, sighted or not) */
+.s-startbar { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 16px 20px; border-radius: 14px; border: 2px solid var(--brand); background: color-mix(in srgb, var(--brand) 5%, var(--paper)); color: var(--ink); cursor: pointer; font: inherit; }
+.s-startbar strong { display: block; font-size: 1.2rem; }
+.s-startbar span span { display: block; color: var(--ink-2); }
+.s-startbar:hover { background: color-mix(in srgb, var(--brand) 9%, var(--paper)); }
+.s-startbar-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand) 18%, transparent); }

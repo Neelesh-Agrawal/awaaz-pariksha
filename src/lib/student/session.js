@@ -236,8 +236,24 @@ export function saveSession(s) {
   try {
     if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
     else localStorage.removeItem(SESSION_KEY);
+    if (s?.attempt_id && s.token) remember(s);
   } catch {
     /* ignore */
+  }
+}
+
+// Every test taken on this device, so "My results" can show all of them (not just the last one).
+const HISTORY_KEY = 'awaazPariksha.studentHistory.v1';
+function remember(s) {
+  const list = loadHistory().filter((h) => h.attempt_id !== s.attempt_id);
+  const keep = { attempt_id: s.attempt_id, token: s.token, code: s.code, title: s.title, studentName: s.studentName, roll: s.roll, submitted: !!s.submitted, seal: s.seal || null, receipt: s.receipt || null, at: new Date().toISOString() };
+  localStorage.setItem(HISTORY_KEY, JSON.stringify([keep, ...list].slice(0, 30)));
+}
+export function loadHistory() {
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+  } catch {
+    return [];
   }
 }
 export function loadSession() {

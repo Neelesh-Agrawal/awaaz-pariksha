@@ -5,7 +5,7 @@
 // the test starts reading Question 1 by itself, on the same page (no second "start").
 // Sighted helpers can do everything by click and typing too; nothing needs both.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { getStudentBackend, spokenCode, spokenDigits, saveSession, loadSession, savePracticePaper } from '../lib/student/session.js';
+import { getStudentBackend, spokenCode, spokenDigits, saveSession, loadSession, loadHistory, savePracticePaper } from '../lib/student/session.js';
 import { parseYesNo, parseLanguage } from '../lib/commandParser.js';
 import { studentChoice } from '../lib/voiceNav.js';
 import { HOME_PROMPTS, START_WORDS, CONTINUE_WORDS, RESET_WORDS } from './homePrompts.js';
@@ -70,16 +70,23 @@ export default function StudentHome() {
   }, []);
 
   // ── data for Practice and My results ──
+  // Every test taken on this device, newest first, each with its result from the school (or this browser).
   const loadResult = async () => {
-    const s = loadSession();
-    if (!s?.attempt_id || !s?.token) return null;
+    const list = loadHistory();
+    const cur = loadSession();
+    if (cur?.attempt_id && cur.token && !list.some((h) => h.attempt_id === cur.attempt_id)) list.unshift(cur);
+    if (!list.length) {
+      setResult([]);
+      return [];
+    }
     try {
       const backend = await getStudentBackend();
-      const r = backend.results ? await backend.results(s.attempt_id, s.token) : null;
-      setResult(r);
-      return r;
+      const rows = await Promise.all(list.map(async (h) => ({ h, r: backend.results ? await backend.results(h.attempt_id, h.token).catch(() => null) : null })));
+      setResult(rows);
+      return rows;
     } catch {
-      return null;
+      setResult([]);
+      return [];
     }
   };
   const loadPapers = async () => {
@@ -277,19 +284,16 @@ export default function StudentHome() {
 
   const resultsVoice = async (id) => {
     showTab('results');
-    const s = loadSession();
-    const r = await loadResult();
-    let line;
-    if (r?.status === 'published') {
+    const rows = (await loadResult()) || [];
+    const published = rows.filter((x) => x.r?.status === 'published');
+    const waiting = rows.filter((x) => x.r?.status === 'waiting' || (x.h.submitted && x.r?.status !== 'published'));
+    const parts = published.map(({ r }) => {
       const got = r.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0);
       const max = r.questions.reduce((a, q) => a + (Number(q.max) || 0), 0);
-      line = `${P().scored(r, got, max)} ${r.questions.map((q) => P().qMark(q)).join(' ')}`;
-    } else if (s?.submitted || r?.status === 'waiting') {
-      line = P().waiting(r?.title || s.title);
-    } else {
-      line = P().noResults;
-    }
-    await say(`${line} ${P().sayNext}`, id);
+      return `${P().scored(r, got, max)} ${r.questions.map((q) => P().qMark(q)).join(' ')}`;
+    });
+    waiting.forEach(({ h, r }) => parts.push(P().waiting(r?.title || h.title)));
+    await say(`${parts.length ? parts.join(' ') : P().noResults} ${P().sayNext}`, id);
     const t = await hear(id);
     const c = studentChoice(t);
     if (c === 'practice') return practiceVoice(id);
@@ -457,24 +461,14 @@ export default function StudentHome() {
     { id: 'results', label: 'My results', href: TAB_PATH.results, onClick: quiet },
   ];
 
-  if (!started) {
-    return (
-      <div className="s-gate" role="button" tabIndex={0} aria-label="Press any key or tap anywhere to start Awaaz Pariksha" onClick={startVoice}>
-        <div className="s-gate-in">
-          <p className="s-gate-brand">Awaaz Pariksha <span lang="hi">आवाज़ परीक्षा</span></p>
-          <p className="s-gate-big">Press any key or tap anywhere to start</p>
-          <p className="s-gate-hi" lang="hi">शुरू करने के लिए कोई भी बटन दबाइए या स्क्रीन छुइए</p>
-          <p className="s-gate-small">The app talks and listens. Headphones help.</p>
-        </div>
-        <button type="button" className="s-gate-skip" data-skip-voice="1" onClick={(e) => { e.stopPropagation(); setStarted(true); }}>
-          I can see the screen: continue without voice
-        </button>
-      </div>
-    );
-  }
-
+  // Before the first key or tap, a tap on any empty part of the page starts the voice guide.
+  const tapToStart = (e) => {
+    if (started || e.target.closest('a, button, input, select, textarea, summary, label, details')) return;
+    startVoice();
+  };
   return (
-    <div className="ui-page s-page">
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div className="ui-page s-page" onClick={tapToStart}>
       {demo && (
         <div className="ui-ribbon"><div className="ui-ribbon-in">
           <span>Demo: sample class in this browser. Code 427 913 · try “Riya Sharma” or “roll 14”.</span>
@@ -498,6 +492,15 @@ export default function StudentHome() {
       />
 
       <main className="ui-main s-main" id="main">
+        {!started && (
+          <button type="button" className="s-startbar" autoFocus onClick={(e) => { e.stopPropagation(); startVoice(); }}>
+            <span className="s-startbar-dot" aria-hidden="true" />
+            <span>
+              <strong>Press any key or tap anywhere to start</strong>
+              <span lang="hi">शुरू करने के लिए कोई भी बटन दबाइए या स्क्रीन छुइए</span>
+            </span>
+          </button>
+        )}
         {(said || heard) && (
           <div className={`s-voice is-${voice}`}>
             <p className="s-said" role="status" aria-live="polite">{said}</p>
@@ -594,29 +597,52 @@ export default function StudentHome() {
         {tab === 'results' && (
           <section className="s-card" aria-labelledby="res-h">
             <h1 id="res-h" className="s-title">My results</h1>
-            {result?.status === 'published' ? (
-              <div className="s-result">
-                <p className="s-score"><span className="s-score-num">{fmtNum(result.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0))}</span> out of {fmtNum(result.questions.reduce((a, q) => a + (Number(q.max) || 0), 0))} · {result.title}</p>
-                <ol className="s-qmarks">
-                  {result.questions.map((q) => (
-                    <li key={q.question_no}>
-                      <div className="s-qm-head"><span>Question {q.question_no}</span><strong>{fmtNum(q.marks)} / {fmtNum(q.max)}</strong></div>
-                      {q.feedback && <p className="s-qm-fb">{q.feedback}</p>}
-                    </li>
-                  ))}
-                </ol>
-                <button type="button" className="btn primary" onClick={() => begin((id) => resultsVoice(id))}>Read my results aloud</button>
-              </div>
-            ) : saved?.submitted || result?.status === 'waiting' ? (
-              <p className="s-help">You submitted <strong>{result?.title || saved.title}</strong>. Your marks appear here after your teacher checks them.</p>
-            ) : (
+            {!result ? (
+              <p className="s-help">Loading…</p>
+            ) : !result.length ? (
               <Empty title="Nothing yet">After a test, your marks appear here and are read aloud.</Empty>
-            )}
-            {saved?.receipt && (
-              <details className="s-more">
-                <summary>Submission receipt (for teachers and parents)</summary>
-                <Receipt receipt={saved.receipt} verify={verifyReceipt} />
-              </details>
+            ) : (
+              <>
+                <ul className="s-results">
+                  {result.map(({ h, r }) => {
+                    const pub = r?.status === 'published';
+                    const got = pub ? r.questions.reduce((a, q) => a + (Number(q.marks) || 0), 0) : 0;
+                    const max = pub ? r.questions.reduce((a, q) => a + (Number(q.max) || 0), 0) : 0;
+                    return (
+                      <li key={h.attempt_id} className="s-res">
+                        <div className="s-res-head">
+                          <div>
+                            <p className="s-res-title">{r?.title || h.title}</p>
+                            <p className="s-help">{h.studentName}{h.roll ? ` · Roll ${h.roll}` : ''}{h.at ? ` · ${new Date(h.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
+                          </div>
+                          {pub ? <p className="s-res-score"><strong>{fmtNum(got)}</strong> / {fmtNum(max)}</p>
+                            : <span className="ui-pill warn">{r?.status === 'not_submitted' ? 'Not submitted' : 'Waiting for marks'}</span>}
+                        </div>
+                        {pub && (
+                          <details className="s-more">
+                            <summary>Marks and feedback for each question</summary>
+                            <ol className="s-qmarks">
+                              {r.questions.map((q) => (
+                                <li key={q.question_no}>
+                                  <div className="s-qm-head"><span>Question {q.question_no}</span><strong>{fmtNum(q.marks)} / {fmtNum(q.max)}</strong></div>
+                                  {q.feedback && <p className="s-qm-fb">{q.feedback}</p>}
+                                </li>
+                              ))}
+                            </ol>
+                          </details>
+                        )}
+                        {h.receipt && (
+                          <details className="s-more">
+                            <summary>Submission receipt (for teachers and parents)</summary>
+                            <Receipt receipt={h.receipt} verify={verifyReceipt} />
+                          </details>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <button type="button" className="btn primary" onClick={() => begin((id) => resultsVoice(id))}>Read my results aloud</button>
+              </>
             )}
           </section>
         )}
@@ -624,7 +650,7 @@ export default function StudentHome() {
         <details className="s-more s-helpers">
           <summary>Help for teachers and helpers</summary>
           <ul>
-            <li>To start voice: press any key or tap anywhere on the start screen. Browsers allow no sound before that.</li>
+            <li>To start voice: press any key, or tap anywhere that is not a button or box. Browsers allow no sound before that first touch.</li>
             <li>The student says the code (in parts is fine), then their name, then “yes”. The test starts by itself.</li>
             <li>Words that work any time: “practice”, “my results”, “Hindi”, “English”. Escape stops speaking.</li>
             <li>During the test: “Awaaz, read my answer”, “change water to oxygen”, “Awaaz, undo”, “next question”, “submit”.</li>

@@ -17,11 +17,13 @@ export default function TestPage({ store, id, reload }) {
   const [dirty, setDirty] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
+  const [taken, setTaken] = useState(0); // students who already submitted this test
   useEffect(() => {
-    Promise.all([store.getTest(id), store.listClasses()])
-      .then(([test, cs]) => {
+    Promise.all([store.getTest(id), store.listClasses(), store.listAttempts ? store.listAttempts() : []])
+      .then(([test, cs, atts]) => {
         setT(test || false);
         setClasses(cs);
+        setTaken(atts.filter((a) => a.test_id === id && a.submitted_at).length);
       })
       .catch((e) => toast(e.message, 'error'));
   }, [store, id]);
@@ -110,7 +112,18 @@ export default function TestPage({ store, id, reload }) {
       setTimeout(() => document.getElementById('share-h')?.focus(), 50);
       return undefined;
     });
-  const unpublish = () =>
+  const unpublish = async () => {
+    if (taken) {
+      const ok = await confirmDialog({
+        title: `${taken} ${taken === 1 ? 'student has' : 'students have'} already taken this test`,
+        body: 'You can fix the wording of questions. Adding or removing questions is blocked, because their answers and marks belong to these questions. To change the paper, make a new test instead.',
+        confirm: 'Unpublish to fix wording',
+      });
+      if (!ok) return;
+    }
+    doUnpublish();
+  };
+  const doUnpublish = () =>
     run('unpublish', async () => {
       await store.unpublishTest(t.id);
       setT(await store.getTest(t.id));
@@ -185,6 +198,12 @@ export default function TestPage({ store, id, reload }) {
       </div>
 
       {published && (
+        <p className="tp-readonly" role="note">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>
+          Published, so the questions are read-only. Use “Unpublish to edit” to change them.
+        </p>
+      )}
+      {published && (
         <section className="tp-share" aria-labelledby="share-h">
           <div>
             <h2 id="share-h" tabIndex={-1}>Students join with</h2>
@@ -240,7 +259,7 @@ export default function TestPage({ store, id, reload }) {
                   <textarea id={`q-${k}`} className="tp-q-text" rows={2} value={q.text} onChange={(e) => editQ(k, { text: e.target.value })} placeholder="Type the question, as it should be read aloud" />
                   <div className="tp-q-meta">
                     <label className="sr-only" htmlFor={`qt-${k}`}>Type</label>
-                    <select id={`qt-${k}`} value={q.type} onChange={(e) => editQ(k, e.target.value === 'mcq' ? { type: 'mcq', options: q.options.length ? q.options : ['', '', '', ''] } : { type: 'text', options: [], answer_index: -1 })}>
+                    <select id={`qt-${k}`} value={q.type} disabled={taken > 0} onChange={(e) => editQ(k, e.target.value === 'mcq' ? { type: 'mcq', options: q.options.length ? q.options : ['', '', '', ''] } : { type: 'text', options: [], answer_index: -1 })}>
                       <option value="text">Spoken answer</option>
                       <option value="mcq">Multiple choice</option>
                     </select>
@@ -284,7 +303,7 @@ export default function TestPage({ store, id, reload }) {
                     </div>
                   </div>
                 </details>
-                {!published && (
+                {!published && !taken && (
                   <button type="button" className="tp-q-remove" onClick={async () => {
                     if (await confirmDialog({ title: `Remove question ${k + 1}?`, confirm: 'Remove', danger: true })) {
                       edit({ questions: t.questions.filter((_, i) => i !== k) });
@@ -297,9 +316,10 @@ export default function TestPage({ store, id, reload }) {
           );
         })}
       </ol>
-      {!published && <button type="button" className="btn tp-add" onClick={() => edit({ questions: [...t.questions, blankQuestion()] })}>+ Add a question</button>}
+      {!published && !taken && <button type="button" className="btn tp-add" onClick={() => edit({ questions: [...t.questions, blankQuestion()] })}>+ Add a question</button>}
+      {!published && taken > 0 && <p className="tp-lock-note">{taken} {taken === 1 ? 'student has' : 'students have'} taken this test, so questions cannot be added or removed. Fix the wording only.</p>}
 
-      {!published && t.source === 'ai' && t.request && (
+      {!published && !taken && t.source === 'ai' && t.request && (
         <details className="tp-details">
           <summary>Not right? Ask the AI for a new draft</summary>
           <div className="a-form">
