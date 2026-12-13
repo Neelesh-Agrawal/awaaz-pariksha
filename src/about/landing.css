@@ -450,3 +450,55 @@
 }
 @media (prefers-reduced-motion: reduce) { .ed-pic-rings i, .ed-cta-main, .ed-cta-wave span, .ed-modal, .ed-dialog { animation: none; } .ed-m-pic { transition: none; } }
 .ed-pic-speak .lp-dict figcaption { font-size: .95rem; } .ed-pic-speak .lp-wave { height: 24px; }
+
+/* ══ v7: hero = the deck's cover slide ══ */
+.cv-hero { position: relative; min-height: calc(100svh - 64px); box-sizing: border-box; display: flex; flex-direction: column; justify-content: center;
+  background: repeating-linear-gradient(to bottom, #fbf8f1 0, #fbf8f1 47px, #e9e4d6 47px, #e9e4d6 48px);
+  padding: clamp(40px, 8vh, 96px) clamp(20px, 6vw, 72px) clamp(90px, 13vh, 130px) clamp(56px, 10vw, 150px); }
+.cv-hero::before { content: ''; position: absolute; top: 0; bottom: 0; left: clamp(34px, 7vw, 110px); width: 3px; background: #d8958f; }
+.cv-in { max-width: 1180px; width: 100%; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .85fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+.cv-kicker { margin: 0 0 14px; font-size: .86rem; font-weight: 700; letter-spacing: .06em; color: var(--redpen); }
+.cv-title { font-family: var(--serif); font-weight: 400; font-size: clamp(3.2rem, 8.6vw, 7.2rem); line-height: 1; margin: 0; color: var(--ink); letter-spacing: -.02em; }
+.cv-scripts { font-family: var(--serif); font-size: clamp(1.3rem, 2.6vw, 2.1rem); color: var(--ink-3); margin: 14px 0 26px; }
+.cv-lead { font-size: clamp(1.12rem, 1.8vw, 1.4rem); line-height: 1.6; color: var(--ink-2); max-width: 34ch; margin: 0 0 28px; }
+.cv-scroll { left: clamp(56px, 10vw, 150px) !important; }
+
+.cv-sheet { margin: 0; position: relative; background: #fff; border-radius: 6px; padding: 26px 26px 22px 62px; transform: rotate(1.6deg);
+  box-shadow: 0 2px 0 rgba(28, 42, 92, .05), 0 34px 70px -34px rgba(28, 42, 92, .55);
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 41px, #eceef3 41px, #eceef3 42px); background-position: 0 92px; }
+.cv-sline { position: absolute; left: 44px; top: 0; bottom: 0; width: 2px; background: #d8958f; }
+.cv-qno { margin: 0; font-size: .82rem; font-weight: 800; color: var(--redpen); letter-spacing: .04em; }
+.cv-q { margin: 4px 0 14px; font-family: var(--serif); font-size: 1.5rem; color: var(--ink); }
+.cv-ans { margin: 0; min-height: 126px; font-size: 1.2rem; line-height: 42px; color: var(--ink); }
+.cv-old { position: relative; color: var(--ink-3); }
+.cv-old.is-struck { text-decoration: line-through; text-decoration-color: var(--redpen); text-decoration-thickness: 2px; }
+.cv-new { color: var(--green); font-weight: 800; animation: lp-word .3s ease-out; }
+.cv-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 3px; background: var(--brand); vertical-align: -3px; animation: lp-blink 1s step-end infinite; }
+.cv-chip { display: inline-block; margin: 14px 0 0; padding: 6px 14px; border-radius: 999px; font-size: .86rem; font-weight: 700; color: #fff; transition: background .3s ease; }
+.cv-chip.is-recording { background: #b3261e; }
+.cv-chip.is-editing { background: #6d28d9; }
+.cv-chip.is-sealed { background: var(--green); }
+
+/* entrance after the loader */
+.ed .cv-text > *, .ed .cv-sheet, .ed .cv-scroll { opacity: 0; transform: translateY(14px); }
+.ed .cv-sheet { transform: translateY(14px) rotate(1.6deg); }
+.ed.is-ready .cv-text > * { animation: ed-up .7s cubic-bezier(.2, .7, .2, 1) forwards; }
+.ed.is-ready .cv-text > :nth-child(2) { animation-delay: .1s; } .ed.is-ready .cv-text > :nth-child(3) { animation-delay: .25s; }
+.ed.is-ready .cv-text > :nth-child(4) { animation-delay: .45s; } .ed.is-ready .cv-text > :nth-child(5) { animation-delay: .6s; } .ed.is-ready .cv-text > :nth-child(6) { animation-delay: .7s; }
+.ed.is-ready .cv-sheet { animation: cv-sheet .9s cubic-bezier(.2, .7, .2, 1) .35s forwards; }
+.ed.is-ready .cv-scroll { animation: ed-up .7s ease 1.2s forwards; }
+@keyframes cv-sheet { to { opacity: 1; transform: rotate(1.6deg); } }
+
+@media (max-width: 900px) {
+  .cv-in { grid-template-columns: 1fr; }
+  .cv-hero { min-height: auto; padding-left: 52px; }
+  .cv-hero::before { left: 32px; }
+  .cv-scroll { position: static !important; margin-top: 28px; }
+  .cv-sheet { padding-left: 52px; }
+  .cv-sline { left: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ed .cv-text > *, .ed .cv-sheet, .ed .cv-scroll { opacity: 1; transform: none; animation: none !important; }
+  .ed .cv-sheet { transform: rotate(1.6deg); }
+  .cv-caret { animation: none; }
+}

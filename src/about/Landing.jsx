@@ -10,6 +10,39 @@ import './landing.css';
 
 const LINE = ['Photosynthesis', 'is', 'how', 'green', 'plants', 'make', 'their', 'own', 'food', 'using', 'sunlight', 'and', 'water.'];
 
+/** The cover's answer sheet: the answer writes itself, one word is fixed by voice, then it is sealed. */
+const SHEET = ['Plants', 'make', 'their', 'own', 'food', 'using', 'sunlight,', 'water', 'and'];
+function AnswerSheet() {
+  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // 0..8 words, 9 "carbon dioxide", 10 fixing, 11 "CO2", 12 sealed, then a pause and again
+  const [k, setK] = useState(reduce ? 12 : 0);
+  useEffect(() => {
+    if (reduce) return undefined;
+    const t = setInterval(() => setK((x) => (x >= 18 ? 0 : x + 1)), 420);
+    return () => clearInterval(t);
+  }, [reduce]);
+  const words = SHEET.slice(0, Math.min(k, SHEET.length));
+  const state = k >= 12 ? 'sealed' : k >= 10 ? 'editing' : 'recording';
+  return (
+    <figure className="cv-sheet" aria-label="Example: a spoken answer to Question 1, one word corrected by voice, then sealed">
+      <span className="cv-sline" aria-hidden="true" />
+      <p className="cv-qno">Q1 · 5 marks</p>
+      <p className="cv-q">What is photosynthesis?</p>
+      <p className="cv-ans" aria-hidden="true">
+        {words.join(' ')}
+        {k >= 9 && k < 11 && <> <span className={`cv-old${k >= 10 ? ' is-struck' : ''}`}>carbon dioxide</span></>}
+        {k >= 11 && <> <span className="cv-new">CO2</span></>}
+        {k >= 11 && <>, and give out oxygen.</>}
+        {state !== 'sealed' && <span className="cv-caret" />}
+      </p>
+      <p className="sr-only">Plants make their own food using sunlight, water and CO2, and give out oxygen. The student said “change carbon dioxide to CO2”. Sealed.</p>
+      <p className={`cv-chip is-${state}`} aria-hidden="true">
+        {state === 'recording' ? 'Recording · words as spoken' : state === 'editing' ? '“Awaaz, change carbon dioxide to CO2”' : '✓ Sealed · 18BE 706C'}
+      </p>
+    </figure>
+  );
+}
+
 /** The hero's live answer: words arrive as if spoken, then the answer is sealed. */
 function Dictation() {
   const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -106,19 +139,20 @@ export default function Landing() {
       <a className="lp-skip" href="#main">Skip to content</a>
       <Masthead area="about" />
       <main id="main">
-        {/* ── the hook ── */}
-        <header className="ed-hero">
-          <div className="ed-wave" aria-hidden="true">{Array.from({ length: 48 }).map((_, i) => <span key={i} style={{ '--i': i }} />)}</div>
-          <p className="ed-kicker"><span lang="hi">आवाज़ परीक्षा</span> · Awaaz Pariksha</p>
-          <h1 className="ed-h1">
-            <span className="ed-l" style={{ '--d': '0s' }}>She knows the answer.</span>
-            <span className="ed-l" style={{ '--d': '.5s' }}>She can’t write it down.</span>
-            <span className="ed-l ed-strike" style={{ '--d': '1s' }}>So a scribe writes it.</span>
-            <span className="ed-l ed-turn" style={{ '--d': '1.9s' }}>Now she says it <em>herself.</em></span>
-          </h1>
-          <p className="ed-sub">Awaaz Pariksha lets blind and low-vision students take exams in their own voice. They hear each question, speak the answer, fix any word, and submit. Their teacher decides the marks.</p>
-          {tryButtons}
-          <a className="ed-scroll" href="#day"><span>Read her exam day</span><span className="ed-arrow" aria-hidden="true">↓</span></a>
+        {/* ── the hero: the first slide of the deck, on ruled paper with a red margin ── */}
+        <header className="cv-hero">
+          <div className="cv-in">
+            <div className="cv-text">
+              <p className="cv-kicker">India Runs on Voice · Inclusive education</p>
+              <h1 id="lp-h1" className="cv-title">Awaaz Pariksha</h1>
+              <p className="cv-scripts"><span lang="hi">आवाज़ परीक्षा</span> · <span lang="ta">ஆவாஸ் பரீக்ஷா</span></p>
+              <p className="cv-lead">A voice exam platform for blind students. Teachers set the paper, students answer by voice and check every word, and the teacher decides every mark.</p>
+              {tryButtons}
+              <p className="lp-note">No account needed for the demo. Google Chrome, and a headset if you have one.</p>
+            </div>
+            <AnswerSheet />
+          </div>
+          <a className="ed-scroll cv-scroll" href="#day"><span>See how it works</span><span className="ed-arrow" aria-hidden="true">↓</span></a>
         </header>
 
         {/* ── how it works: three moments, each a small picture of the product ── */}
