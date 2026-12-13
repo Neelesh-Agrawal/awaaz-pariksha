@@ -156,6 +156,25 @@ export default function TestPage({ store, id, reload }) {
       toast(on ? 'Students can now practise with this paper.' : 'Practice with this paper is off.');
     });
   };
+  // Questions with no usable marking guide (typical after uploading a paper).
+  const needsGuide = (q) => (q.type === 'mcq' ? q.answer_index < 0 : !q.rubric.some((r) => String(r.point || '').trim()));
+  const missing = t.questions.filter(needsGuide).length;
+  const writeGuides = () =>
+    run('guide', async () => {
+      const r = await fetch('/api/paper', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guide: { questions: t.questions, subject: t.subject, board: t.board, className: cls ? className(cls) : '' } }) });
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || `The AI service answered ${r.status}.`);
+      let n = 0;
+      const questions = t.questions.map((q, k) => {
+        const g = d.guides?.[k];
+        if (!g || !needsGuide(q)) return q; // never overwrite a guide the teacher already has
+        n++;
+        return { ...q, rubric: g.rubric.length ? g.rubric : q.rubric, model_answer: q.model_answer || g.model_answer, answer_index: q.type === 'mcq' ? g.answer_index : q.answer_index, concept: q.concept || g.concept };
+      });
+      edit({ questions });
+      toast(`Marking guides written for ${n} ${n === 1 ? 'question' : 'questions'}. Check each one, then save.`);
+      if (d.warnings?.length) toast(d.warnings.map((w) => w.message).join(' '), 'info');
+    });
   const redraft = async () => {
     const ok = await confirmDialog({ title: 'Replace all questions with a new draft?', body: 'Your edits to this paper will be lost.', confirm: 'Make a new draft', danger: true });
     if (!ok) return;
@@ -222,10 +241,28 @@ export default function TestPage({ store, id, reload }) {
         </section>
       )}
 
+      {!published && missing > 0 && (
+        <section className="tp-aiguide" aria-labelledby="aig-h">
+          <div>
+            <h2 id="aig-h">{missing} {missing === 1 ? 'question has' : 'questions have'} no marking guide yet</h2>
+            <p className="muted small">The AI writes marking points, a model answer and the correct option. It never changes your questions, and guides you already wrote are kept.</p>
+          </div>
+          <button type="button" className="btn primary" disabled={!!busy || !t.questions.length} onClick={writeGuides}>{busy === 'guide' ? 'Writing…' : 'Write marking guides with AI'}</button>
+        </section>
+      )}
       {check.warnings.length > 0 && (
         <section className="tp-warn" aria-labelledby="warn-h">
-          <h2 id="warn-h">Check before publishing</h2>
-          <ul>{check.warnings.map((w, i) => <li key={i} className={w.kind === 'visual' ? 'is-visual' : ''}>{w.message}</li>)}</ul>
+          <h2 id="warn-h">{check.warnings.length} {check.warnings.length === 1 ? 'thing' : 'things'} to check before publishing</h2>
+          <ul>
+            {check.warnings.map((w, i) => (
+              <li key={i} className={w.kind === 'visual' ? 'is-visual' : ''}>
+                {Number.isInteger(w.q) ? (
+                  <a href={`#q-card-${w.q}`} onClick={(e) => { e.preventDefault(); const el = document.getElementById(`q-${w.q}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.focus({ preventScroll: true }); }}>{w.message}</a>
+                ) : w.message}
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">Each one is also marked on its question below.</p>
         </section>
       )}
 
@@ -249,8 +286,9 @@ export default function TestPage({ store, id, reload }) {
       <ol className="tp-questions">
         {t.questions.map((q, k) => {
           const visual = check.warnings.some((w) => w.q === k && w.kind === 'visual');
+          const qWarn = check.warnings.filter((w) => w.q === k && w.kind !== 'visual');
           return (
-            <li key={k} className={`tp-q${visual ? ' is-visual' : ''}`}>
+            <li key={k} id={`q-card-${k}`} className={`tp-q${visual ? ' is-visual' : ''}${qWarn.length ? ' has-warn' : ''}`}>
               <fieldset disabled={published}>
                 <legend className="sr-only">Question {k + 1}</legend>
                 <div className="tp-q-head">
@@ -267,7 +305,8 @@ export default function TestPage({ store, id, reload }) {
                 </div>
                 <label className="sr-only" htmlFor={`q-${k}`}>Question {k + 1}, read aloud to the student</label>
                 <textarea id={`q-${k}`} className="tp-q-text" rows={2} value={q.text} onChange={(e) => editQ(k, { text: e.target.value })} placeholder="Type the question, as it should be read aloud" />
-                {visual && <p className="f-error">Needs eyes to answer: rewrite it so it can be heard, as boards do for blind students.</p>}
+                {visual && <p className="tp-inline-warn" role="note">Needs eyes to answer: rewrite it so it can be heard, as boards do for blind students.</p>}
+                {qWarn.map((w, i) => <p key={i} className="tp-inline-warn" role="note">{w.message}</p>)}
 
                 {q.type === 'mcq' && (
                   <div className="tp-opts" role="radiogroup" aria-label={`Options for question ${k + 1}. Choose the correct one.`}>
@@ -282,8 +321,15 @@ export default function TestPage({ store, id, reload }) {
                   </div>
                 )}
 
-                <details className="tp-guide">
-                  <summary>Marking guide <span className="muted">· {q.rubric.length} {q.rubric.length === 1 ? 'point' : 'points'}{q.concept ? ` · ${q.concept}` : ''}</span></summary>
+                <section className="tp-guide" aria-label={`Marking guide for question ${k + 1}`}>
+                  <div className="tp-guide-head">
+                    <h3>Marking guide</h3>
+                    {(() => {
+                      const sum = q.rubric.reduce((a2, r) => a2 + (Number(r.marks) || 0), 0);
+                      const ok = sum === Number(q.marks);
+                      return <span className={`tp-sum${ok ? ' ok' : ' off'}`}>{ok ? `Points add up to ${sum}` : `Points add up to ${sum} of ${q.marks}`}</span>;
+                    })()}
+                  </div>
                   <div className="tp-guide-in">
                     {q.rubric.map((r, j) => (
                       <div key={j} className="tp-point">
@@ -292,7 +338,7 @@ export default function TestPage({ store, id, reload }) {
                         <button type="button" className="c-remove" aria-label={`Remove point ${j + 1}`} onClick={() => editQ(k, { rubric: q.rubric.filter((_, i) => i !== j) })}>×</button>
                       </div>
                     ))}
-                    <button type="button" className="ui-linkbtn" onClick={() => editQ(k, { rubric: [...q.rubric, { point: '', marks: 1 }] })}>+ Add a marking point</button>
+                    <button type="button" className="tp-add-point" onClick={() => editQ(k, { rubric: [...q.rubric, { point: '', marks: 1 }] })}>+ Add a marking point</button>
                     {q.type === 'text' && (
                       <label className="f-field"><span>Model answer <span className="muted">(helps the AI suggest fair marks; students never see it)</span></span>
                         <textarea rows={2} value={q.model_answer} onChange={(e) => editQ(k, { model_answer: e.target.value })} />
@@ -303,7 +349,7 @@ export default function TestPage({ store, id, reload }) {
                       <label className="f-field"><span>Concept tested</span><input value={q.concept} onChange={(e) => editQ(k, { concept: e.target.value })} /></label>
                     </div>
                   </div>
-                </details>
+                </section>
                 {!published && !taken && (
                   <button type="button" className="tp-q-remove" onClick={async () => {
                     if (await confirmDialog({ title: `Remove question ${k + 1}?`, confirm: 'Remove', danger: true })) {

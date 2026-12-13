@@ -75,7 +75,10 @@ export default function NewTest({ store }) {
   };
 
   const upload = async (file) => {
-    if (!file || !check(false)) return;
+    // Uploading needs nothing filled in: the paper has its own questions and marks. Class and
+    // subject can be set on the next page, before publishing.
+    if (!file) return;
+    setErrors({});
     setBusy('pdf');
     try {
       const r = await fileToText(file);
@@ -83,8 +86,10 @@ export default function NewTest({ store }) {
       const p = parsePaper(r.text);
       const questions = p.questions.map((q) => ({ type: q.type, text: q.text, marks: q.marks || 1, chapter: chapters, concept: '', options: q.options || [], answer_index: -1, rubric: [], model_answer: '' }));
       const checked = validatePaper({ questions });
-      toast(`Found ${questions.length} questions in ${file.name}. Add marking points, then publish.`);
-      await create({ title: p.title || file.name.replace(/\.[^.]+$/, ''), source: 'pdf', questions: checked.questions, warnings: checked.warnings, duration_min: p.minutes || Number(minutes) || 0 });
+      if (!questions.length) throw new Error(`No questions found in ${file.name}. Number each question (1., 2., Q1…) and try again, or type the paper.`);
+      const sum = questions.reduce((n, q) => n + (Number(q.marks) || 0), 0);
+      toast(`Found ${questions.length} questions in ${file.name}. Next: let the AI write the marking guides, check them, then publish.`);
+      await create({ title: p.title || file.name.replace(/\.[^.]+$/, ''), source: 'pdf', questions: checked.questions, warnings: checked.warnings, duration_min: p.minutes || Number(minutes) || 0, total_marks: p.total || sum });
     } catch (e) {
       toast(e.message, 'error');
     } finally {
@@ -93,8 +98,8 @@ export default function NewTest({ store }) {
   };
 
   const typeIt = async () => {
-    if (!check(false)) return;
-    await create({ title: `${subject} test`, source: 'typed', questions: [], warnings: [] });
+    setErrors({});
+    await create({ title: subject ? `${subject} test` : 'New test', source: 'typed', questions: [], warnings: [] });
   };
 
   const demoFill = () => {
@@ -175,7 +180,7 @@ export default function NewTest({ store }) {
             <label className={`nt-way${busy ? ' is-off' : ''}`}>
               <input type="file" accept=".pdf,.txt,application/pdf,text/plain" className="sr-only" disabled={!!busy} onChange={(e) => upload(e.target.files?.[0])} />
               <strong>{busy === 'pdf' ? 'Reading…' : 'Upload a paper'}</strong>
-              <span>A typed PDF or text file. Past papers work too.</span>
+              <span>A typed PDF or text file, past papers too. No need to fill the steps above: the AI writes the marking guide after.</span>
             </label>
             <button type="button" className="nt-way" onClick={typeIt} disabled={!!busy}>
               <strong>Type it myself</strong>

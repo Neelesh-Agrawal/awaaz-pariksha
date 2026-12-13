@@ -294,3 +294,66 @@
 .an2-list a { font-weight: 700; }
 .an2-ai-row { display: flex; gap: 16px; align-items: center; }
 .an2-ai-row p { color: var(--ink-2); }
+
+/* ── v4 (finale): clear boxes, one dropdown style, inline warnings, visible marking guide ── */
+/* Every editable field is a clear white box with a border; focus is navy. */
+.tp-q-text, .tp-opt-text, .tp-point input, .tp-guide textarea, .tp-guide input, .tp-detail-grid input, .tp-detail-grid select {
+  background: #fff !important; border: 1.5px solid var(--line-strong) !important; border-radius: 10px !important; box-shadow: none !important; }
+.tp-q-text:hover:not(:disabled), .tp-opt-text:hover:not(:disabled), .tp-point input:hover:not(:disabled), .tp-guide textarea:hover:not(:disabled) { border-color: var(--ink-3) !important; background: #fff !important; }
+.tp-q-text:focus, .tp-opt-text:focus, .tp-point input:focus, .tp-guide textarea:focus, .tp-guide input:focus, .tp-detail-grid input:focus {
+  border-color: var(--brand) !important; background: #fff !important; outline: none !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent) !important; }
+fieldset:disabled .tp-q-text, fieldset:disabled .tp-opt-text, fieldset:disabled .tp-point input, fieldset:disabled .tp-guide textarea, fieldset:disabled .tp-guide input {
+  background: var(--paper-2) !important; border-style: dashed !important; }
+
+/* One dropdown look everywhere: a plain rounded box with a chevron, never a bare pill. */
+.ui-main select, .t-form select, .f-field select, .tp-q-meta select, .an-pick select, .an2-pick select {
+  appearance: none; -webkit-appearance: none; min-height: 42px !important; padding: 8px 40px 8px 14px !important; border-radius: 10px !important;
+  border: 1.5px solid var(--line-strong) !important; background-color: #fff !important; font-weight: 600; color: var(--ink) !important; max-width: 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%231c2a5c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 14px center !important; cursor: pointer; }
+.ui-main select:hover { border-color: var(--ink-3) !important; }
+.ui-main select:focus, .ui-main select:focus-visible { outline: none !important; border-color: var(--brand) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent) !important; }
+.tp-q-meta select { min-width: 180px; }
+.tp-marks { border-radius: 10px !important; border: 1.5px solid var(--line-strong) !important; background: #fff !important; }
+
+/* AI marking guides banner */
+.tp-aiguide { display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 18px 22px; border-radius: 14px;
+  background: color-mix(in srgb, var(--brand) 6%, #fff); border: 1.5px solid color-mix(in srgb, var(--brand) 25%, transparent); margin: 16px 0; }
+.tp-aiguide h2 { font-family: var(--font); font-size: 1.05rem; font-weight: 700; margin: 0 0 4px; }
+.tp-aiguide p { margin: 0; max-width: 60ch; }
+
+/* Summary of things to check: each line jumps to its question */
+.tp-warn { margin: 16px 0; }
+.tp-warn li { margin: 4px 0; }
+.tp-warn a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.tp-warn > p { margin: 6px 0 0; }
+
+/* Inline warning on the question itself */
+.tp-q.has-warn { border-color: color-mix(in srgb, var(--amber) 55%, transparent) !important; }
+.tp-inline-warn { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 10px 14px; border-radius: 10px;
+  background: var(--amber-bg); color: var(--ink); border-left: 4px solid var(--amber); font-size: .95rem; }
+.tp-inline-warn::before { content: '!'; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--amber); color: #fff; font-weight: 800; font-size: .8rem; display: grid; place-items: center; margin-top: 1px; }
+.tp-q.is-visual .tp-inline-warn { background: color-mix(in srgb, var(--red) 8%, #fff); border-left-color: var(--red); }
+.tp-q.is-visual .tp-inline-warn::before { background: var(--red); }
+
+/* Marking guide: always visible, its own panel */
+.tp-guide { margin: 14px 0 0 !important; padding: 14px 16px 16px !important; border-radius: 12px !important; background: var(--paper-2) !important; border: 1px solid var(--line); }
+.tp-guide-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.tp-guide-head h3 { font-family: var(--font); font-size: .95rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); margin: 0; }
+.tp-sum { font-size: .88rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+.tp-sum.ok { color: var(--green); background: color-mix(in srgb, var(--green) 10%, #fff); }
+.tp-sum.off { color: var(--amber); background: var(--amber-bg); }
+.tp-guide-in { padding: 0 !important; border: 0 !important; gap: 10px !important; }
+.tp-point { grid-template-columns: minmax(0, 1fr) 84px 40px !important; }
+.tp-point input[type='number'] { text-align: center; font-weight: 700; }
+.tp-add-point { justify-self: start; min-height: 40px; padding: 6px 16px; border-radius: 10px; border: 1.5px dashed color-mix(in srgb, var(--brand) 45%, transparent);
+  background: #fff; color: var(--brand); font-weight: 700; cursor: pointer; }
+.tp-add-point:hover { border-style: solid; background: color-mix(in srgb, var(--brand) 5%, #fff); }
+
+/* MCQ options: each option a clear row */
+.tp-opts { margin-top: 12px !important; gap: 8px !important; }
+.tp-opt { grid-template-columns: 24px 32px minmax(0, 1fr) !important; }
+
+/* Breathing room between the big blocks */
+.tp-q { margin-bottom: 18px; }
+.tp-details { margin: 16px 0; }

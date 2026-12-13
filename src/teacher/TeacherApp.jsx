@@ -34,6 +34,7 @@ const LANGS = [
   ['ta-IN', 'Tamil'],
 ];
 const className = (c) => (c ? `${c.name}${c.section ? ` ${c.section}` : ''}` : 'No class');
+const clean2 = (x) => String(x || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const go = (path) => {
   navigate(`/teacher${path === '/' ? '' : path}`);
 };
@@ -172,6 +173,7 @@ export default function TeacherApp() {
       { id: 'go:/results', label: 'Open the Results tab' },
       { id: 'go:/analytics', label: 'Open the Analytics tab' },
       { id: 'go:/new', label: 'Create a new test' },
+      { id: 'go:/classes', label: 'Create or add a new class' },
       { id: 'go:/profile', label: 'Open my profile' },
       { id: 'summary', label: 'Tell me how the class did' },
       { id: 'help', label: 'Tell me what I can say' },
@@ -243,9 +245,29 @@ export default function TeacherApp() {
       navigate('/student');
       return '';
     }
+    if (cmd.type === 'createClass') {
+      const dup = d.classes.find((c) => clean2(`${c.name} ${c.section || ''}`) === clean2(`${cmd.name} ${cmd.section}`));
+      if (dup) {
+        go(`/class/${dup.id}`);
+        return `${className(dup)} is already there. Opening it.`;
+      }
+      return store
+        .createClass({ name: cmd.name, section: cmd.section })
+        .then(async (c) => {
+          await reload();
+          go(`/class/${c.id}`);
+          toast(`Added ${className(c)}.`);
+          return `Created ${className(c)}. Now add the students: upload or paste the list.`;
+        })
+        .catch((e) => e.message || 'Could not create the class.');
+    }
     if (cmd.type === 'signout') {
-      signOut();
-      return '';
+      // Say it first, then stop listening: the sign-in screen has no voice loop.
+      return talk('Signing out. Goodbye.', voiceRun.current).then(() => {
+        voiceOff();
+        signOut();
+        return '';
+      });
     }
     return '';
   };
@@ -270,6 +292,13 @@ export default function TeacherApp() {
       setDock({ said: '', heard });
       setVoice('busy');
       let cmd = teacherCommand(heard, { classes: dataRef.current.classes, tests: dataRef.current.tests });
+      // In a noisy room the microphone also hears other people. Long talk that names nothing on this
+      // dashboard is background chatter: show it, don't send it to the AI, don't answer it.
+      const chatter = !cmd && heard.split(/\s+/).length > 9 && !/\b(open|show|go|class|test|result|analytic|mark|publish|create|new|sign|log|help|stop|student|question|approve|accept|read|play)\w*/i.test(heard);
+      if (chatter) {
+        setDock({ said: 'That sounded like other people talking, so I ignored it. A headset helps in a noisy room.', heard });
+        continue;
+      }
       if (!cmd) cmd = await askAi(heard);
       if (id !== voiceRun.current) return undefined;
       if (!cmd) {

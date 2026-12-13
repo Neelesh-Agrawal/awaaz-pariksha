@@ -55,7 +55,13 @@ export function teacherCommand(text, ctx = {}) {
   if (mark) return mark;
   if (/\b(help|what can i say|commands)\b/.test(t)) return { type: 'help' };
   if (/^(stop|stop listening|voice off|that'?s all|band karo|bas)$/.test(t)) return { type: 'stopVoice' };
-  if (/\b(sign|log) ?out\b/.test(t)) return { type: 'signout' };
+  if (/\b(sign|log)\s*(me\s*)?(out|off)\b|\blogout\b|\blogoff\b|\bsignout\b/.test(t)) return { type: 'signout' };
+  // "create class 7 A", "add a new class 9 C", "make a class": with a number, create it; without, open the form.
+  {
+    const m = t.replace(/\bseven\b/g, '7').replace(/\beight\b/g, '8').replace(/\bnine\b/g, '9').replace(/\bten\b/g, '10').replace(/\bsix\b/g, '6')
+      .match(/\b(?:create|add|make|new|start|open a new)\s+(?:a\s+)?(?:new\s+)?class(?:\s+(\d{1,2})(?:\s*([a-z]))?)?\b/);
+    if (m) return m[1] ? { type: 'createClass', name: `Class ${m[1]}`, section: (m[2] || '').toUpperCase() } : { type: 'go', path: '/classes', label: 'Classes. Type the class name in Add a class, or say create class 7 A' };
+  }
   if (/\bstudent (app|side|view|screen)\b/.test(t)) return { type: 'student' };
   if (/\b(new|create|make|draft|add) (a )?(new )?(test|paper|question paper|exam)\b/.test(t)) return { type: 'go', path: '/new', label: 'New test' };
   if (/\b(un ?publish)\b/.test(t)) return { type: 'unpublish' };
@@ -124,4 +130,4 @@ export function markCommand(t) {
 }
 
 export const TEACHER_VOICE_HELP =
-  'You can say: open classes, open tests, results, or analytics. Open class 8 B. Open the photosynthesis test. New test. Publish this test. How did the class do. When marking: suggest marks, read question 2, play question 2, give question 2 three marks, accept question 1, approve all, next student, publish results.';
+  'You can say: open classes, create class 7 A, sign out, open tests, results, or analytics. Open class 8 B. Open the photosynthesis test. New test. Publish this test. How did the class do. When marking: suggest marks, read question 2, play question 2, give question 2 three marks, accept question 1, approve all, next student, publish results.';

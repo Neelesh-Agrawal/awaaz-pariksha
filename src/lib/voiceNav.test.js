@@ -91,5 +91,13 @@ describe('marking by voice', () => {
     expect(teacherCommand('publish the results')).toEqual({ type: 'publishResults' });
     expect(teacherCommand('suggest marks')).toEqual({ type: 'suggestMarks' });
     expect(teacherCommand('publish this test')).toEqual({ type: 'publish' });
+    expect(teacherCommand('log out')).toEqual({ type: 'signout' });
+    expect(teacherCommand('please sign me out')).toEqual({ type: 'signout' });
+    expect(teacherCommand('logout')).toEqual({ type: 'signout' });
+    expect(teacherCommand('log off')).toEqual({ type: 'signout' });
+    expect(teacherCommand('create class 7 A')).toEqual({ type: 'createClass', name: 'Class 7', section: 'A' });
+    expect(teacherCommand('add a new class nine c')).toEqual({ type: 'createClass', name: 'Class 9', section: 'C' });
+    expect(teacherCommand('create a class')).toMatchObject({ type: 'go', path: '/classes' });
+    expect(teacherCommand('create a new test')).toMatchObject({ type: 'go', path: '/new' });
   });
 });
