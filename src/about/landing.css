@@ -119,3 +119,44 @@
 .pv-sec ul { margin: 0; padding-left: 62px; display: grid; gap: 8px; }
 .pv-sec li { line-height: 1.6; }
 @media (prefers-reduced-motion: reduce) { .lp-dict-text span.on { animation: none; } }
+
+/* ── v3 (finale): the conversation, a red-pen marked answer, sections that rise into place ── */
+.lp-reveal { opacity: 0; transform: translateY(22px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
+.lp-reveal.is-in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .lp-reveal { opacity: 1; transform: none; transition: none; } }
+
+/* red ticks draw themselves when their section arrives */
+.lp-reveal .lp-redtick path { stroke-dasharray: 60; stroke-dashoffset: 60; transition: stroke-dashoffset .6s ease .35s; }
+.lp-reveal.is-in .lp-redtick path { stroke-dashoffset: 0; }
+
+/* the script: like a play, Awaaz on the left of the margin of each line, the student in ink */
+.lp-script { list-style: none; margin: 22px 0 0; padding: 0; max-width: 760px; display: grid; gap: 2px; }
+.lp-line { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 6px 0; line-height: 1.6;
+  opacity: 0; transform: translateX(-8px); transition: opacity .5s ease var(--d), transform .5s ease var(--d); }
+.lp-reveal.is-in .lp-line { opacity: 1; transform: none; }
+.lp-who-tag { font-size: .74rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); text-align: right; }
+.lp-line.is-app .lp-said { color: var(--ink-2); }
+.lp-line.is-student .lp-who-tag { color: var(--redpen); }
+.lp-line.is-student .lp-said { font-family: var(--serif); font-size: 1.18rem; color: var(--ink); }
+@media (max-width: 560px) { .lp-line { grid-template-columns: 1fr; gap: 0; } .lp-who-tag { text-align: left; } }
+@media (prefers-reduced-motion: reduce) { .lp-line { opacity: 1; transform: none; transition: none; } }
+
+/* trust: a marked answer sheet beside the promises */
+.lp-trust { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: clamp(24px, 4vw, 56px); align-items: start; margin-top: 18px; max-width: 1150px; }
+@media (max-width: 900px) { .lp-trust { grid-template-columns: 1fr; } }
+.lp-sheet { margin: 0; position: relative; background: #fff; border-radius: 4px; padding: 22px 24px 20px 58px; transform: rotate(-.8deg);
+  box-shadow: 0 1px 0 var(--rule-c), 0 24px 50px -30px rgba(28, 42, 92, .45);
+  background-image: linear-gradient(to right, transparent 38px, color-mix(in srgb, var(--redpen) 65%, transparent) 38px, color-mix(in srgb, var(--redpen) 65%, transparent) 40px, transparent 40px); }
+.lp-sheet figcaption { font-family: var(--serif); font-size: 1.05rem; display: flex; gap: 10px; align-items: baseline; line-height: 1.4; }
+.lp-sheet-ans { margin: 12px 0 14px; line-height: 1.7; font-size: 1.02rem; }
+.lp-sheet mark { background: linear-gradient(transparent 55%, color-mix(in srgb, #f5c542 55%, transparent) 55%); color: inherit; padding: 0 2px; }
+.lp-points { list-style: none; margin: 0; padding: 12px 0 0; border-top: 1px dashed var(--line-strong); display: grid; gap: 8px; }
+.lp-points li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: .95rem; }
+.lp-points .lp-redtick { width: 22px; height: 18px; color: var(--redpen); }
+.lp-points b { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.lp-points .is-miss span:nth-child(2) { color: var(--ink-3); }
+.lp-cross { color: var(--redpen); font-weight: 800; text-align: center; }
+.lp-redpen { margin: 14px 0 0; font-family: var(--serif); font-style: italic; color: var(--redpen); font-size: 1.15rem; transform: rotate(-2deg); transform-origin: left; }
+.lp-script .lp-line .lp-said { font-size: 1.05rem; }
+.lp-script .lp-line.is-student .lp-said { font-size: 1.2rem; }
+.lp-script .lp-who-tag { font-size: .74rem; }

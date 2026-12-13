@@ -44,7 +44,73 @@ function Tick() {
   );
 }
 
+/** Sections rise into place as they scroll into view (instantly for reduced motion or no observer). */
+function useReveal() {
+  useEffect(() => {
+    const els = [...document.querySelectorAll('.lp-reveal')];
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || !('IntersectionObserver' in window)) {
+      els.forEach((e) => e.classList.add('is-in'));
+      return undefined;
+    }
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+      if (en.isIntersecting) {
+        en.target.classList.add('is-in');
+        io.unobserve(en.target);
+      }
+    }), { threshold: 0.15 });
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, []);
+}
+
+// A real exchange, as the app runs it (prompts copied from the app).
+const SCRIPT = [
+  ['app', 'Awaaz Pariksha. Say your test code.'],
+  ['student', 'Five two one… four two nine.'],
+  ['app', 'Photosynthesis. 5 questions, 40 minutes. Now say your name.'],
+  ['student', 'Kavya Nair.'],
+  ['app', 'Kavya Nair, roll 9? Say yes, or say your name again.'],
+  ['student', 'Yes.'],
+  ['app', 'Question 1. Explain how chlorophyll helps a plant make its own food.'],
+  ['student', 'Chlorophyll is the green pigment that traps sunlight so the leaf can make food.'],
+  ['student', 'Awaaz, change sunlight to light energy.'],
+  ['app', 'Sentence 1 is now: Chlorophyll is the green pigment that traps light energy so the leaf can make food.'],
+];
+
+function Script() {
+  return (
+    <ol className="lp-script">
+      {SCRIPT.map(([who, line], i) => (
+        <li key={i} className={`lp-line is-${who}`} style={{ '--d': `${i * 0.12}s` }}>
+          <span className="lp-who-tag">{who === 'app' ? 'Awaaz' : 'Student'}</span>
+          <span className="lp-said">{who === 'student' ? `“${line}”` : line}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A marked answer, as the teacher sees it: each point ticked or not, with the student's own words as proof. */
+function MarkedSheet() {
+  return (
+    <figure className="lp-sheet" aria-label="Example of marking: two of three points given, each with the student's words quoted as evidence">
+      <figcaption><span className="lp-q">Q1</span> Explain how chlorophyll helps a plant make its own food. <span className="lp-marks">[4]</span></figcaption>
+      <p className="lp-sheet-ans">
+        <mark>Chlorophyll is the green pigment</mark> that <mark>traps light energy</mark> so the leaf can make food.
+      </p>
+      <ul className="lp-points">
+        <li className="is-got"><Tick /><span>Names chlorophyll as the green pigment</span><b>1/1</b></li>
+        <li className="is-got"><Tick /><span>Says it absorbs the energy of light</span><b>1/1</b></li>
+        <li className="is-miss"><span className="lp-cross" aria-hidden="true">–</span><span>Explains how CO₂ and water become glucose</span><b>0/2</b></li>
+      </ul>
+      <p className="lp-redpen" aria-hidden="true">2/4 · say how the energy makes glucose</p>
+    </figure>
+  );
+}
+
 export default function Landing() {
+  useReveal();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     document.title = 'Awaaz Pariksha · Exams in your own voice';
@@ -80,7 +146,7 @@ export default function Landing() {
         </section>
 
         {/* ── Q2: the problem ── */}
-        <section className="lp-q-sec" aria-labelledby="lp-q2">
+        <section className="lp-q-sec lp-reveal" aria-labelledby="lp-q2">
           <p className="lp-margin" aria-hidden="true">Q2</p>
           <h2 id="lp-q2">What goes wrong today?</h2>
           <p className="lp-answer">A blind student dictates every answer to a <u>scribe</u>. Families often have to find one, and sometimes pay. The student cannot check what was written, and the board cannot tell who really wrote it.</p>
@@ -92,7 +158,7 @@ export default function Landing() {
         </section>
 
         {/* ── Q3: how it works ── */}
-        <section className="lp-q-sec" aria-labelledby="lp-q3">
+        <section className="lp-q-sec lp-reveal" aria-labelledby="lp-q3">
           <p className="lp-margin" aria-hidden="true">Q3</p>
           <h2 id="lp-q3">How does it work?</h2>
           <ol className="lp-journey">
@@ -104,7 +170,7 @@ export default function Landing() {
             <li>
               <span className="lp-stop" aria-hidden="true" />
               <h3>The student speaks it</h3>
-              <p>Say the code, say your name, and the test begins, in English or Hindi. “Awaaz, read my answer.” “Change water to oxygen.” “Submit.”</p>
+              <p>Say the code, say your name, and the test begins, in English, Hindi or Tamil. “Awaaz, read my answer.” “Change water to oxygen.” “Submit.”</p>
             </li>
             <li>
               <span className="lp-stop" aria-hidden="true" />
@@ -114,21 +180,32 @@ export default function Landing() {
           </ol>
         </section>
 
-        {/* ── Q4: trust ── */}
-        <section className="lp-q-sec" aria-labelledby="lp-q4">
+        {/* ── Hear it: the conversation itself ── */}
+        <section className="lp-q-sec lp-reveal lp-hear" aria-labelledby="lp-qh">
           <p className="lp-margin" aria-hidden="true">Q4</p>
+          <h2 id="lp-qh">What does it sound like?</h2>
+          <p className="lp-answer">No buttons to find. One tap, and the rest is a conversation. Read it the way a student hears it.</p>
+          <Script />
+        </section>
+
+        {/* ── Q5: trust ── */}
+        <section className="lp-q-sec lp-reveal" aria-labelledby="lp-q4">
+          <p className="lp-margin" aria-hidden="true">Q5</p>
           <h2 id="lp-q4">Why should a school trust it?</h2>
+          <div className="lp-trust">
+          <MarkedSheet />
           <ul className="lp-ticks">
             <li><Tick /><div><strong>The words are never changed.</strong> No AI rewrites an answer. Even “um” stays on record, struck through.</div></li>
             <li><Tick /><div><strong>Every answer is sealed.</strong> Each save is chained by a fingerprint; the student gets a signed receipt. Any later change shows.</div></li>
             <li><Tick /><div><strong>The teacher decides.</strong> AI drafts and suggests. Nothing reaches a student, and no mark is final, until a teacher approves it.</div></li>
             <li><Tick /><div><strong>It keeps going.</strong> No AI? Rules still understand. Internet drops? Answers wait on the device. Recordings are deleted after 30 days.</div></li>
           </ul>
+          </div>
         </section>
 
         {/* ── Q5: who ── */}
-        <section className="lp-q-sec" aria-labelledby="lp-q5">
-          <p className="lp-margin" aria-hidden="true">Q5</p>
+        <section className="lp-q-sec lp-reveal" aria-labelledby="lp-q5">
+          <p className="lp-margin" aria-hidden="true">Q6</p>
           <h2 id="lp-q5">Who is it for?</h2>
           <div className="lp-who">
             <p><strong>Students</strong> who are blind or low-vision, or who cannot write: tests, homework and practice, by voice.</p>
