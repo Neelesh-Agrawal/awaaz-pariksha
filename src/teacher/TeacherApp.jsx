@@ -75,7 +75,7 @@ export function summarise({ tests, classes, attempts, counts, marks = [], studen
         line += ` Average ${fmt(ins.avg)} out of ${ins.max}.`;
         const weak = [...ins.perQ].filter((q) => q.pct != null).sort((a, b) => a.pct - b.pct)[0];
         if (weak && weak.pct < 70) line += ` Weakest: question ${weak.n}, ${weak.pct} percent.`;
-        if (ins.topMissed[0]) line += ` Most missed point: ${ins.topMissed[0].point}.`;
+        if (ins.topMissed[0]) line += ` Most missed point: ${String(ins.topMissed[0].point).replace(/[.\s]+$/, '')}.`;
         if (ins.needHelp.length) line += ` ${ins.needHelp.length} ${ins.needHelp.length === 1 ? 'student needs' : 'students need'} help: ${ins.needHelp.slice(0, 3).map((x) => x.student?.name).filter(Boolean).join(', ')}.`;
       }
       return line;

@@ -35,6 +35,8 @@ export const HOME_PROMPTS = {
     noResults: 'You have nothing to hear yet. Your marks come here after your teacher checks them.',
     sayNext: 'Say test, or practice.',
     switched: 'English.',
+    needVoice: (name) => `${name} needs a ${name} voice on this device. I will carry on in English for now.`,
+    langName: { 'en-IN': 'English', 'hi-IN': 'Hindi', 'ta-IN': 'Tamil' },
   },
   'hi-IN': {
     welcome: 'आवाज़ परीक्षा। अपना टेस्ट कोड बोलिए। या अभ्यास बोलिए, या रिज़ल्ट। अंग्रेज़ी के लिए English बोलिए। तमिल के लिए Tamil बोलिए।',
@@ -64,9 +66,11 @@ export const HOME_PROMPTS = {
     noResults: 'अभी सुनने के लिए कुछ नहीं है। टीचर के जाँचने के बाद अंक यहाँ आएँगे।',
     sayNext: 'टेस्ट बोलिए, या अभ्यास।',
     switched: 'हिंदी।',
+    needVoice: (name) => `${name} के लिए इस डिवाइस पर ${name} आवाज़ चाहिए। अभी हिंदी में ही जारी रखते हैं।`,
+    langName: { 'en-IN': 'अंग्रेज़ी', 'hi-IN': 'हिंदी', 'ta-IN': 'तमिल' },
   },
   'ta-IN': {
-    welcome: 'ஆவாஸ் பரீக்ஷா. உங்கள் டெஸ்ட் கோடைச் சொல்லுங்கள். அல்லது பயிற்சி, அல்லது ரிசல்ட் என்று சொல்லுங்கள். ஆங்கிலத்திற்கு English என்றும், இந்திக்கு Hindi என்றும் சொல்லுங்கள்.',
+    welcome: 'ஆவாஸ் பரீக்ஷா. உங்கள் டெஸ்ட் கோடைச் சொல்லுங்கள். அல்லது பயிற்சி, அல்லது ரிசல்ட் என்று சொல்லுங்கள். ஆங்கிலத்திற்கு English என்று சொல்லுங்கள். இந்திக்கு Hindi என்று சொல்லுங்கள்.',
     resume: (title) => `முடிக்க வேண்டிய டெஸ்ட் ஒன்று உள்ளது: ${title}. தொடர, தொடரு என்று சொல்லுங்கள். அல்லது புதிய டெஸ்ட் கோடைச் சொல்லுங்கள்.`,
     sayCode: 'உங்கள் டெஸ்ட் கோடைச் சொல்லுங்கள்.',
     codeHelp: 'டெஸ்ட் கோடின் ஆறு எண்களைச் சொல்லுங்கள், உதாரணமாக நான்கு, இரண்டு, ஏழு.',
@@ -93,6 +97,8 @@ export const HOME_PROMPTS = {
     noResults: 'உங்கள் மதிப்பெண்கள் இன்னும் வரவில்லை. ஆசிரியர் சரிபார்த்த பிறகு அவை இங்கே வரும்.',
     sayNext: 'டெஸ்ட், அல்லது பயிற்சி என்று சொல்லுங்கள்.',
     switched: 'தமிழ்.',
+    needVoice: (name) => `${name} பேச இந்தச் சாதனத்தில் ${name} குரல் தேவை. இப்போதைக்கு தமிழிலேயே தொடர்கிறேன்.`,
+    langName: { 'en-IN': 'ஆங்கிலம்', 'hi-IN': 'இந்தி', 'ta-IN': 'தமிழ்' },
   },
 };
 

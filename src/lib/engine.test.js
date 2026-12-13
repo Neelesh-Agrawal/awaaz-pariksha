@@ -203,7 +203,7 @@ describe('voice exam flow (v1: just speak; tap or "Awaaz" for instructions)', ()
     expect(e.state.current).toBe(5);
     expect(e.state.mode).toBe('LISTENING_FOR_COMMAND');
     expect(e.state.prompt).toContain('Which planet is closest to the Sun? It has 4 options.');
-    await hear('Option A');
+    await hear('Read option A');
     expect(e.state.prompt).toContain('Option A: Venus.');
     await hear('next');
     expect(e.state.prompt).toContain('Option B: Mercury.');
@@ -477,6 +477,19 @@ describe('voice exam flow (v1: just speak; tap or "Awaaz" for instructions)', ()
 });
 
 describe('multiple choice by voice', () => {
+  it('a bare "option B" picks when nothing is picked yet, and only reads after that', async () => {
+    const { e, hear } = await setup();
+    await hear('English');
+    await hear('Start exam');
+    await hear('Go to question 6');
+    await hear('option B');
+    expect(e.state.choices[5]).toEqual({ sel: 1, locked: false });
+    await hear('lock it');
+    expect(e.state.choices[5]).toEqual({ sel: 1, locked: true });
+    await hear('option C');
+    expect(e.state.choices[5]).toEqual({ sel: 1, locked: true });
+    expect(e.state.prompt).toContain('Option C: Earth.');
+  });
   it('picks by the option words even when they contain command words', async () => {
     const { e, hear } = await setup();
     await hear('English');

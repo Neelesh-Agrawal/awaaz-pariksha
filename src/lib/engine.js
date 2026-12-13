@@ -1512,6 +1512,12 @@ export class ExamEngine {
         return true;
       }
       case 'READ_OPTION': {
+        // A bare "option B" with nothing picked yet means "choose B" (people say it that way; the pick
+        // is read back and is never final until "lock it"). Once something is picked, it only reads,
+        // so browsing can never change a pick. "Read option B" / "what is option B" always reads.
+        if (!has && !s.submitted && !/(read|repeat|say|tell|hear|what|again|पढ|बताओ|सुनाओ|क्या|படி|சொல்லு|என்ன)/i.test(s.lastHeard || '')) {
+          return this.choiceCommand({ ...cmd, type: 'SELECT_OPTION' }, next);
+        }
         const k = resolve();
         if (k !== null) readOne(k);
         return true;

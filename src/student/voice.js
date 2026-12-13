@@ -59,6 +59,31 @@ export function speak(text, lang = 'en-IN') {
   });
 }
 
+/**
+ * Can this device speak the language? 'yes' | 'no' | 'unknown' (the voice list never loaded).
+ * Chrome on a laptop has Google's online Hindi voice but no Tamil one; Windows has Tamil only if
+ * the Tamil voice is installed. Without a voice the student would hear nothing, so we check first.
+ */
+export async function voiceStatus(lang) {
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+  if (!synth) return 'no';
+  let voices = synth.getVoices();
+  for (let i = 0; i < 15 && !voices.length; i++) {
+    await wait(100);
+    voices = synth.getVoices();
+  }
+  if (!voices.length) return 'unknown';
+  const two = lang.slice(0, 2).toLowerCase();
+  const has = (list) => list.some((v) => (v.lang || '').replace('_', '-').toLowerCase().startsWith(two));
+  if (has(voices)) return 'yes';
+  // Chrome can add its online voices (Google हिन्दी) a moment after the built-in ones: look once more.
+  await new Promise((r) => {
+    const t = setTimeout(r, 1200);
+    synth.addEventListener?.('voiceschanged', () => { clearTimeout(t); r(); }, { once: true });
+  });
+  return has(synth.getVoices()) ? 'yes' : 'no';
+}
+
 const words = (s) =>
   String(s || '')
     .toLowerCase()

@@ -10,7 +10,8 @@ import { parseYesNo, parseLanguage } from '../lib/commandParser.js';
 import { studentChoice } from '../lib/voiceNav.js';
 import { HOME_PROMPTS, START_WORDS, CONTINUE_WORDS, RESET_WORDS } from './homePrompts.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
-import { speak, listen, stopVoice, canListen, startWake, micAllowed } from './voice.js';
+import { speak, listen, stopVoice, canListen, startWake, micAllowed, voiceStatus } from './voice.js';
+import { toast } from '../ui/feedback.jsx';
 import { navigate, currentPath, onNavigate } from '../lib/nav.js';
 import { Masthead, TabBar, MicButton, Empty, StatusBar, useOnline } from '../ui/Shell.jsx';
 import Receipt from '../ui/Receipt.jsx';
@@ -154,10 +155,32 @@ export default function StudentHome() {
       /* ignore */
     }
   };
+  // A language saved earlier on a device that can't speak it (or moved to another device): back to English.
+  useEffect(() => {
+    if (langRef.current === 'en-IN') return;
+    voiceStatus(langRef.current).then((v) => {
+      if (v === 'no') switchLang('en-IN');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  /** The language buttons: the same check as by voice, so nobody is switched into silence. */
+  const pickLang = async (l) => {
+    quiet();
+    if (l !== langRef.current && (await voiceStatus(l)) === 'no') {
+      toast(`This device can’t speak ${HOME_PROMPTS['en-IN'].langName[l]} yet. On Windows add the voice in Settings › Time & language › Speech; Android phones usually have it. Staying in ${HOME_PROMPTS['en-IN'].langName[langRef.current]}.`, 'error');
+      return;
+    }
+    switchLang(l);
+  };
   /** Words that work at any point: change language, go to practice or results. */
   const anywhere = async (t, id) => {
     const l = parseLanguage(t);
     if (HOME_PROMPTS[l] && t.split(/\s+/).length <= 3) {
+      if (l !== langRef.current && (await voiceStatus(l)) === 'no') {
+        // Switching would leave a blind student in silence: say why, in the current language, and stay.
+        await say(P().needVoice(P().langName[l]), id);
+        return 'again';
+      }
       if (l !== langRef.current) switchLang(l);
       await say(P().switched, id);
       return 'again';
@@ -428,11 +451,19 @@ export default function StudentHome() {
   // ── starting: one key press or tap anywhere ──
   const startVoice = () => {
     setStarted(true);
-    begin((id) => {
+    begin(async (id) => {
       const t = tabFromPath();
       if (t === 'practice') return practiceVoice(id);
       if (t === 'results') return resultsVoice(id);
-      return askCode(id, unfinished ? P().resume(unfinished.title) : P().welcome);
+      if (unfinished) return askCode(id, P().resume(unfinished.title));
+      // Offer only the languages this device can speak.
+      let hello = P().welcome;
+      const offers = [['ta-IN', /[^.।]*(Tamil|தமிழ்|तमिल)[^.।]*[.।]\s*/], ['hi-IN', /[^.।]*(Hindi|இந்தி|हिंदी के लिए)[^.।]*[.।]\s*/]];
+      const can = await Promise.all(offers.map(([l]) => (l === langRef.current ? 'yes' : voiceStatus(l))));
+      offers.forEach(([, re], k) => {
+        if (can[k] === 'no') hello = hello.replace(re, '');
+      });
+      return askCode(id, hello.trim());
     });
   };
   const micClick = () => {
@@ -505,9 +536,9 @@ export default function StudentHome() {
         aside={
           <div className="s-aside">
             <div className="s-lang" role="group" aria-label="Spoken language">
-              <button type="button" aria-pressed={lang === 'en-IN'} onClick={() => { quiet(); switchLang('en-IN'); }}>English</button>
-              <button type="button" lang="hi" aria-pressed={lang === 'hi-IN'} onClick={() => { quiet(); switchLang('hi-IN'); }}>हिंदी</button>
-              <button type="button" lang="ta" aria-pressed={lang === 'ta-IN'} onClick={() => { quiet(); switchLang('ta-IN'); }}>தமிழ்</button>
+              <button type="button" aria-pressed={lang === 'en-IN'} onClick={() => pickLang('en-IN')}>English</button>
+              <button type="button" lang="hi" aria-pressed={lang === 'hi-IN'} onClick={() => pickLang('hi-IN')}>हिंदी</button>
+              <button type="button" lang="ta" aria-pressed={lang === 'ta-IN'} onClick={() => pickLang('ta-IN')}>தமிழ்</button>
             </div>
             <MicButton state={voice} onClick={micClick} label="Voice" />
           </div>
