@@ -757,26 +757,34 @@ const FAQ_ORDER = {
   results: ['results', 'change', 'start', 'lang'],
 };
 
-/** Questions and answers under the main task: one opens at a time, each with a clear + / −. */
+/** Questions and answers under the main task: numbered cards, one open at a time, opening smoothly. */
 function Faq({ tab }) {
   const keys = FAQ_ORDER[tab] || FAQ_ORDER.test;
   const [open, setOpen] = useState(null);
   return (
     <section className="s-faq" aria-labelledby="faq-h">
-      <h2 id="faq-h">Questions students, teachers and parents ask</h2>
+      <div className="s-faq-intro">
+        <span className="s-faq-mark" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+        <p className="s-faq-kicker">Help</p>
+        <h2 id="faq-h">Questions, answered</h2>
+        <p>For students, teachers and parents. Anything else, ask your teacher.</p>
+      </div>
       <div className="s-faq-list">
-        {keys.map((k) => {
+        {keys.map((k, n) => {
           const [q, a] = FAQ[k];
           const on = open === k;
           return (
             <div key={k} className={`s-faq-item${on ? ' is-open' : ''}`}>
               <h3>
                 <button type="button" aria-expanded={on} aria-controls={`faq-${k}`} id={`faq-${k}-q`} onClick={() => setOpen(on ? null : k)}>
-                  <span>{q}</span>
-                  <span className="s-faq-sign" aria-hidden="true">{on ? '−' : '+'}</span>
+                  <span className="s-faq-n" aria-hidden="true">{String(n + 1).padStart(2, '0')}</span>
+                  <span className="s-faq-q">{q}</span>
+                  <svg className="s-faq-chev" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 </button>
               </h3>
-              {on && <div className="s-faq-a" id={`faq-${k}`} role="region" aria-labelledby={`faq-${k}-q`}>{a}</div>}
+              <div className="s-faq-wrap" id={`faq-${k}`} role="region" aria-labelledby={`faq-${k}-q`} inert={on ? undefined : ''} aria-hidden={!on}>
+                <div className="s-faq-a">{a}</div>
+              </div>
             </div>
           );
         })}

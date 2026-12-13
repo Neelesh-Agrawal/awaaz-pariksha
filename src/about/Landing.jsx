@@ -68,6 +68,7 @@ export default function Landing() {
   useReveal();
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [ask, setAsk] = useState(false);
   useEffect(() => {
     document.title = 'Awaaz Pariksha · Exams in your own voice';
     // The speaking-dots loader (index.html): keep it up long enough to be seen, then lift it.
@@ -120,29 +121,44 @@ export default function Landing() {
           <a className="ed-scroll" href="#day"><span>Read her exam day</span><span className="ed-arrow" aria-hidden="true">↓</span></a>
         </header>
 
-        {/* ── one exam, four moments ── */}
+        {/* ── how it works: three moments, each a small picture of the product ── */}
         <section className="ed-sec lp-reveal" id="day" aria-labelledby="ed-day">
-          <p className="ed-label">Her exam day</p>
+          <p className="ed-label">How it works</p>
           <h2 id="ed-day">One tap. Then everything is spoken.</h2>
-          <div className="ed-day">
-            <ol className="ed-times">
-              <li><time>9:00</time><p><strong>She taps once.</strong> The app asks for her test code and her name, and the test begins.</p></li>
-              <li><time>9:01</time><p><strong>She hears Question 1</strong> and answers out loud. Every word is written exactly as she says it.</p></li>
-              <li><time>9:07</time><p><strong>“Awaaz, change sunlight to light energy.”</strong> One word changes. Nothing else moves.</p></li>
-              <li><time>9:40</time><p><strong>She says “submit”.</strong> Her answers are sealed, and she gets a receipt no one can alter.</p></li>
-            </ol>
-            <Dictation />
-          </div>
-          <p className="ed-note">A typical exam, as the app runs it. English, हिंदी or தமிழ்.</p>
+          <ol className="ed-moments">
+            <li className="ed-m">
+              <div className="ed-m-pic ed-pic-hear" aria-hidden="true">
+                <div className="ed-pic-q"><span>Q1</span> Explain how chlorophyll helps a plant make food.</div>
+                <div className="ed-pic-rings"><i /><i /><i /></div>
+              </div>
+              <h3><span>1</span> She hears the question</h3>
+              <p>Read aloud, in English, हिंदी or தமிழ். She never has to see the paper.</p>
+            </li>
+            <li className="ed-m">
+              <div className="ed-m-pic ed-pic-speak" aria-hidden="true"><Dictation /></div>
+              <h3><span>2</span> She speaks the answer</h3>
+              <p>Every word is written exactly as she says it. “Awaaz, change water to oxygen” fixes one word.</p>
+            </li>
+            <li className="ed-m">
+              <div className="ed-m-pic ed-pic-seal" aria-hidden="true">
+                <div className="ed-receipt">
+                  <p className="ed-r-k">Submission receipt</p>
+                  <p className="ed-r-code">18BE 706C</p>
+                  <p className="ed-r-ok"><Tick /> Signed · cannot be altered</p>
+                </div>
+              </div>
+              <h3><span>3</span> It is sealed</h3>
+              <p>Her answers go to her teacher with a signed receipt. Any later change would show.</p>
+            </li>
+          </ol>
         </section>
 
-        {/* ── before and after ── */}
-        <section className="ed-sec ed-ba lp-reveal" aria-labelledby="ed-ba">
-          <p className="ed-label">What changes</p>
+        {/* ── before and after, as one split card ── */}
+        <section className="ed-sec lp-reveal" aria-labelledby="ed-ba">
           <h2 id="ed-ba" className="sr-only">Before and after</h2>
-          <div className="ed-cols">
+          <div className="ed-split">
             <div className="ed-before">
-              <h3>With a scribe</h3>
+              <p className="ed-label">Today, with a scribe</p>
               <ul>
                 <li>Someone has to be found, and often paid.</li>
                 <li>They write what they heard.</li>
@@ -151,19 +167,19 @@ export default function Landing() {
               </ul>
             </div>
             <div className="ed-after">
-              <h3>With her own voice</h3>
+              <p className="ed-label">With Awaaz Pariksha</p>
               <ul>
                 <li><Tick />Any day, any test, in a browser.</li>
                 <li><Tick />Her words, kept exactly.</li>
-                <li><Tick />“Read it back” whenever she wants.</li>
+                <li><Tick />“Read it back”, whenever she wants.</li>
                 <li><Tick />Every answer sealed and checkable.</li>
               </ul>
             </div>
           </div>
         </section>
 
-        {/* ── the numbers ── */}
-        <section className="ed-sec ed-nums lp-reveal" aria-labelledby="ed-nums">
+        {/* ── the numbers, on a navy band ── */}
+        <section className="ed-band lp-reveal" aria-labelledby="ed-nums">
           <h2 id="ed-nums" className="sr-only">Why it matters</h2>
           <dl>
             <div><dt>50 lakh</dt><dd>people in India with a seeing disability <cite>Census 2011</cite></dd></div>
@@ -177,20 +193,24 @@ export default function Landing() {
           <p className="ed-label">For her teacher</p>
           <h2 id="ed-t">A paper in minutes. Every mark yours.</h2>
           <ol className="ed-three">
-            <li><span>Set</span><p>AI drafts the paper from your chapters, or reads one you upload. You check it and share one code.</p></li>
-            <li><span>Mark</span><p>AI suggests each mark and quotes the student’s own words as proof.</p></li>
-            <li><span>Decide</span><p>You accept or change every mark, then publish. Students hear their results.</p></li>
+            <li><span className="ed-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z M14 4v5h5 M8 13h8 M8 17h5" /></svg></span><h3>Set</h3><p>AI drafts the paper from your chapters, or reads one you upload. You check it and share one code.</p></li>
+            <li><span className="ed-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" /></svg></span><h3>Mark</h3><p>AI suggests each mark and quotes the student’s own words as proof.</p></li>
+            <li><span className="ed-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 4-3 7-7 9-4-2-7-5-7-9V7z M9 12l2 2 4-4" /></svg></span><h3>Decide</h3><p>You accept or change every mark, then publish. Students hear their results.</p></li>
           </ol>
         </section>
 
-        {/* ── try it ── */}
-        <section className="ed-try lp-reveal" aria-labelledby="ed-try">
-          <h2 id="ed-try">Try it in two minutes.</h2>
-          <p>No account. Google Chrome, and a headset if you have one.</p>
-          {tryButtons}
+        {/* ── the call to action ── */}
+        <section className="ed-cta lp-reveal" aria-labelledby="ed-cta-h">
+          <div className="ed-cta-wave" aria-hidden="true">{Array.from({ length: 28 }).map((_, i) => <span key={i} style={{ '--i': i }} />)}</div>
+          <p className="ed-cta-k">For schools and teachers</p>
+          <h2 id="ed-cta-h">Bring Awaaz Pariksha to your school.</h2>
+          <p>We set up your classes, run a practice test with your students, and measure how much teacher time it saves. Free for the pilot.</p>
+          <div className="lp-cta">
+            <button type="button" className="lp-btn ed-cta-main" onClick={() => setAsk(true)}>Request a free pilot</button>
+            <button type="button" className="lp-btn ghost" disabled={busy} onClick={() => openDemo('/teacher/tests')}>Or try the demo now</button>
+          </div>
         </section>
-
-        <PilotForm />
+        {ask && <PilotDialog onClose={() => setAsk(false)} />}
       </main>
       <footer className="lp-foot">
         <p>Built by Neelesh Agrawal for India Runs on Voice. For school tests and practice, not board exams.</p>
@@ -200,12 +220,36 @@ export default function Landing() {
   );
 }
 
-function PilotForm() {
-  const empty = { name: '', school: '', contact: '', note: '' };
+/** "Request a free pilot": a dialog with a short form. Saved to the database, and emailed when Resend is set up. */
+function PilotDialog({ onClose }) {
+  const empty = { name: '', role: '', school: '', city: '', contact: '', students: '', note: '', website: '' };
   const [f, setF] = useState(empty);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const box = React.useRef(null);
+  const back = React.useRef(document.activeElement);
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => (box.current?.querySelector('input, select, textarea') || box.current)?.focus(), 30);
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'Tab' && box.current) {
+        const els = [...box.current.querySelectorAll('button, input, select, textarea, a[href]')].filter((x) => !x.disabled);
+        const first = els[0];
+        const last = els[els.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    const was = back.current;
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener('keydown', onKey);
+      was?.focus?.();
+    };
+  }, [onClose]);
   const set = (k) => (e) => {
     setErrors({});
     setF({ ...f, [k]: e.target.value });
@@ -214,18 +258,17 @@ function PilotForm() {
     e.preventDefault();
     const errs = {};
     if (!f.name.trim()) errs.name = 'Please add your name.';
-    if (!f.school.trim()) errs.school = 'Please add your school or college.';
+    if (!f.school.trim()) errs.school = 'Please add your school or organisation.';
     if (f.contact.trim().length < 5) errs.contact = 'Please add a phone number or email.';
     setErrors(errs);
     if (Object.keys(errs).length) {
-      setTimeout(() => document.querySelector('.lp-form [aria-invalid="true"]')?.focus(), 0);
+      setTimeout(() => box.current?.querySelector('[aria-invalid="true"]')?.focus(), 0);
       return;
     }
     setBusy(true);
     try {
       await requestPilot(f);
       setSent(true);
-      setF(empty);
       toast('Thank you. We will get in touch soon.');
     } catch (err) {
       setErrors({ form: err.message });
@@ -233,32 +276,56 @@ function PilotForm() {
       setBusy(false);
     }
   };
-  const field = (k, label, props = {}) => (
-    <div className={`lp-field${errors[k] ? ' has-error' : ''}`}>
+  const field = (k, label, props = {}, wide = false) => (
+    <div className={`lp-field${errors[k] ? ' has-error' : ''}${wide ? ' is-wide' : ''}`}>
       <label htmlFor={`pf-${k}`}>{label}</label>
       {k === 'note'
         ? <textarea id={`pf-${k}`} rows={3} value={f[k]} onChange={set(k)} />
-        : <input id={`pf-${k}`} value={f[k]} onChange={set(k)} aria-invalid={!!errors[k]} aria-describedby={errors[k] ? `pf-${k}-err` : undefined} {...props} />}
+        : k === 'role'
+          ? (
+            <select id="pf-role" value={f.role} onChange={set('role')}>
+              <option value="">Choose…</option>
+              <option>Teacher</option><option>Principal or head</option><option>Special educator</option><option>Parent</option><option>NGO or organisation</option><option>Other</option>
+            </select>
+          )
+          : <input id={`pf-${k}`} value={f[k]} onChange={set(k)} aria-invalid={!!errors[k]} aria-describedby={errors[k] ? `pf-${k}-err` : undefined} {...props} />}
       {errors[k] && <p className="f-error" id={`pf-${k}-err`}>{errors[k]}</p>}
     </div>
   );
   return (
-    <section className="ed-sec lp-pilot" id="pilot" aria-labelledby="lp-pilot-h">
-      <p className="ed-label">For schools</p>
-      <h2 id="lp-pilot-h">Bring it to your school.</h2>
-      <p className="lp-answer">We set up your classes, run a practice test with your students, and measure how much teacher time it saves.</p>
-      {sent ? (
-        <p className="lp-sent" role="status"><Tick /> Thank you. We will get in touch soon.</p>
-      ) : (
-        <form className="lp-form" onSubmit={submit} noValidate>
-          {field('name', 'Your name', { autoComplete: 'name' })}
-          {field('school', 'School or college', { autoComplete: 'organization' })}
-          {field('contact', 'Phone or email', { autoComplete: 'email' })}
-          {field('note', 'Anything we should know (optional)')}
-          {errors.form && <p className="f-error" role="alert">{errors.form}</p>}
-          <button className="lp-btn" disabled={busy}>{busy ? 'Sending…' : 'Ask for a pilot'}</button>
-        </form>
-      )}
-    </section>
+    <div className="ed-modal" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="ed-dialog" role="dialog" aria-modal="true" aria-labelledby="pd-h" ref={box}>
+        <button type="button" className="ed-x" aria-label="Close" onClick={onClose}>×</button>
+        {sent ? (
+          <div className="ed-done" role="status">
+            <span className="ed-done-tick"><Tick /></span>
+            <h2 id="pd-h">Thank you.</h2>
+            <p>We have your request and will get in touch soon.</p>
+            <button type="button" className="lp-btn" onClick={onClose}>Close</button>
+          </div>
+        ) : (
+          <>
+            <p className="ed-cta-k">Free pilot</p>
+            <h2 id="pd-h">Bring it to your school</h2>
+            <p className="ed-d-sub">Tell us a little about you. It takes a minute.</p>
+            <form className="lp-form" onSubmit={submit} noValidate>
+              {field('name', 'Your name *', { autoComplete: 'name' })}
+              {field('role', 'You are')}
+              {field('school', 'School or organisation *', { autoComplete: 'organization' })}
+              {field('city', 'City', { autoComplete: 'address-level2' })}
+              {field('contact', 'Phone or email *', { autoComplete: 'email' })}
+              {field('students', 'Students who might use it', { inputMode: 'numeric' })}
+              {field('note', 'Anything we should know', {}, true)}
+              <input className="ed-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website} onChange={set('website')} name="website" />
+              {errors.form && <p className="f-error is-wide" role="alert">{errors.form}</p>}
+              <div className="ed-d-actions is-wide">
+                <button className="lp-btn" disabled={busy}>{busy ? 'Sending…' : 'Send request'}</button>
+                <p className="lp-note">We only use this to reply to you. <a href="/privacy">Privacy</a></p>
+              </div>
+            </form>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
