@@ -35,13 +35,14 @@ export function spokenNumber(str) {
   }
   return n;
 }
-const CLASS_REF = /\bclass\s+(\d{1,2}|[a-z]+)(?:\s*(?:section\s+)?(\b[a-z]{1,3}\b|बी|ए|सी|डी))?/;
+const CLASS_REF = /\bclass\s+(?:(?:to|as|is|number|no|for)\s+)?(\d{1,2}|[a-z]+)(?:\s*(?:section\s+)?(\b[a-z]{1,3}\b|बी|ए|सी|डी))?/;
 /** Finds "class 8 B" in what was heard: { num: 8, section: 'B' } (section '' when none), or null. */
 export function classRef(text) {
   const t = clean(text).replace(/\b(\d+)(?:st|nd|rd|th)\b/g, '$1').replace(/\b(\d+)([a-z])\b/g, '$1 $2');
   const m = t.match(CLASS_REF);
   if (!m) return null;
-  const num = /^\d+$/.test(m[1]) ? Number(m[1]) : NUM_WORDS[m[1]];
+  // "to" and "for" sound like two and four, but after "class" they are only ever words.
+  const num = /^\d+$/.test(m[1]) ? Number(m[1]) : ['to', 'too', 'for'].includes(m[1]) ? null : NUM_WORDS[m[1]];
   if (num == null || num < 1 || num > 12) return null;
   const section = m[2] && SECTION_WORDS[m[2]] ? SECTION_WORDS[m[2]] : '';
   return { num, section };
@@ -96,6 +97,101 @@ export function newTestCommand(text, ctx = {}) {
   m = t.match(new RegExp(`${NUM}\\s+minutes?\\b`)) || t.match(new RegExp(`\\btime\\s+(?:is\\s+)?${NUM}`));
   if (m && spokenNumber(m[1]) != null) patch.minutes = spokenNumber(m[1]);
   return Object.keys(patch).length ? { type: 'newTest', patch } : null;
+}
+
+// ── a class page, by voice: "add roll 1 Neelesh roll 2 Aryan", "remove roll 2", "read the class list" ──
+const ROLL = '(?:roll|role|rol|rule)\\s*(?:no|number|num|nr)?';
+const nameCase = (x) => x.trim().replace(/\s+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+const NOT_NAME = /^(and|add|student|students|name|named|called|is|the|a|with|also|then)$/;
+const cleanName = (x) => x.split(' ').filter((w) => w && !NOT_NAME.test(w)).join(' ');
+/** Reads "roll 1 Neelesh roll 2 Aryan" or "Neelesh roll 1 and Aryan roll 2" into [{ roll, name }]. */
+export function spokenStudents(text) {
+  const t = clean(text).replace(/\b(add|enroll|include|put|new|students?|please|to (the|this) class|in (the|this) class)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const rows = [];
+  const rollFirst = new RegExp(`${ROLL}\\s+(\\d+|[a-z]+(?:\\s+[a-z]+)?)\\s+(.+?)(?=\\s+(?:and\\s+)?${ROLL}\\b|$)`, 'g');
+  const nameFirst = new RegExp(`([a-z][a-z' ]*?)\\s+${ROLL}\\s+(\\d+|[a-z]+(?:\\s+[a-z]+)?)(?=\\s|$)`, 'g');
+  const startsWithRoll = new RegExp(`^${ROLL}\\b`).test(t);
+  if (startsWithRoll) {
+    for (const m of t.matchAll(rollFirst)) {
+      let roll = spokenNumber(m[1]);
+      let name = m[2];
+      if (roll == null) {
+        const two = m[1].split(' ');
+        roll = spokenNumber(two[0]);
+        name = `${two.slice(1).join(' ')} ${name}`;
+      }
+      name = cleanName(name);
+      if (roll != null && name) rows.push({ roll: String(roll), name: nameCase(name) });
+    }
+  } else {
+    for (const m of t.matchAll(nameFirst)) {
+      const roll = spokenNumber(m[2].split(' ')[0]);
+      const name = cleanName(m[1]);
+      if (roll != null && name) rows.push({ roll: String(roll), name: nameCase(name) });
+    }
+  }
+  return rows;
+}
+export function classPageCommand(text) {
+  const t = clean(text);
+  if (!t) return null;
+  let m = t.match(new RegExp(`\\b(?:remove|delete|drop)\\s+(?:the\\s+)?(?:student\\s+)?(?:${ROLL}\\s+(\\d+|[a-z]+)|([a-z][a-z ]+))$`));
+  if (m && !/\bclass\b/.test(t)) return m[1] ? { type: 'classRemove', roll: String(spokenNumber(m[1]) ?? m[1]) } : { type: 'classRemove', name: nameCase(m[2]) };
+  if (/\bdelete (this |the )?class\b/.test(t)) return { type: 'classSay', say: 'To delete the whole class, press Delete class. I will not do that by voice.' };
+  if (/\bhow many students\b|\b(read|tell|list|say)\b.*\b(students|class list|names|list)\b|\bwho is in (this|the) class\b/.test(t)) return { type: 'classRead' };
+  if (/\b(upload|import)\b/.test(t)) return { type: 'classSay', say: 'Choose the file with the Upload a file button. I will read it and show what changes.' };
+  const rows = spokenStudents(t);
+  if (rows.length) return { type: 'classAdd', rows };
+  if (/\b(add|enroll|new)\b.*\bstudents?\b|^add$/.test(t)) return { type: 'classSay', say: 'Say add, then each roll number and name. For example: add roll 1 Neelesh, roll 2 Aryan.' };
+  return null;
+}
+
+// ── a test page, by voice: questions, marks, type, correct option, text, guides, save ──
+const QN = '(\\d+|[a-z]+|last)';
+const LETTER = { a: 0, ay: 0, b: 1, be: 1, bee: 1, c: 2, see: 2, sea: 2, d: 3, dee: 3, di: 3, '1': 0, '2': 1, '3': 2, '4': 3, one: 0, two: 1, three: 2, four: 3 };
+const qnum = (x) => (x === 'last' ? -1 : spokenNumber(x));
+export function testPageCommand(text) {
+  const t = clean(text);
+  if (!t) return null;
+  // A new, separate test is a dashboard command, not an edit of this one.
+  if (/\b(new|another|separate|fresh) (test|paper|exam)\b|\bcreate (a )?(new )?(test|paper)\b/.test(t)) return null;
+  let m;
+  if (/\b(marking guides?|rubrics?|marking points?|marking scheme|answer key)\b/.test(t) && /\b(write|make|generate|create|add|do|fill|ai)\b/.test(t)) return { type: 'tp', op: 'guides' };
+  if (/^(save|save (it|this|the (draft|test|paper|changes)|draft|changes)|keep (it|this|the changes))$/.test(t)) return { type: 'tp', op: 'save' };
+  if (/\b(new draft|redraft|draft (it )?again|regenerate)\b/.test(t)) return { type: 'tp', op: 'redraft' };
+  if (/\b(?:remove|delete|drop)\s+(?:the\s+)?last\s+question\b/.test(t)) return { type: 'tp', op: 'remove', n: -1 };
+  m = t.match(new RegExp(`\\b(?:remove|delete|drop)\\s+(?:the\\s+)?question\\s+(?:number\\s+)?${QN}\\b`));
+  if (m && qnum(m[1]) != null) return { type: 'tp', op: 'remove', n: qnum(m[1]) };
+  if (/\b(?:add|insert|create|put|new|one more|another)\b.*\bquestions?\b/.test(t) && !/\bmarks?\b.*\bquestion\s+\w+\b/.test(t)) {
+    const kind = /\b(multiple choice|mcq|objective|options)\b/.test(t) ? 'mcq' : 'text';
+    const count = (t.match(/\badd\s+(\d+|two|three|four|five)\s+(?:more\s+)?(?:multiple choice\s+|written\s+)?questions\b/) || [])[1];
+    const said = (t.match(/\bquestions?\s+(?:saying|that says|which says|asking|text|is|:)?\s*(what|why|how|which|who|when|where|name|explain|describe|define|give|list|write|state)\b(.+)$/) || []);
+    return { type: 'tp', op: 'add', kind, count: count ? spokenNumber(count) : 1, text: said[1] ? `${said[1]}${said[2]}`.trim() : '' };
+  }
+  m = t.match(new RegExp(`\\bquestion\\s+(?:number\\s+)?${QN}\\s+(?:is\\s+)?(?:worth\\s+|marks?\\s+(?:to\\s+|is\\s+|as\\s+)?|to\\s+|gets?\\s+)?(\\d+(?:\\.\\d+)?|[a-z]+(?:\\s+[a-z]+)?)\\s*(?:and a half\\s+)?marks?\\b`)) ||
+    t.match(new RegExp(`\\b(?:make|set|change|give)\\s+(?:the\\s+)?marks?\\s+(?:of|for)\\s+question\\s+${QN}\\s+(?:to|as)\\s+(\\d+|[a-z]+(?:\\s+[a-z]+)?)`)) ||
+    t.match(new RegExp(`\\bquestion\\s+${QN}\\s+marks?\\s+(\\d+|[a-z]+(?:\\s+[a-z]+)?)$`));
+  if (m && qnum(m[1]) != null && spokenNumber(m[2]) != null) return { type: 'tp', op: 'marks', n: qnum(m[1]), marks: spokenNumber(m[2]) + (/and a half/.test(t) ? 0.5 : 0) };
+  m = t.match(new RegExp(`\\b(?:make|change|set|turn|convert)\\s+question\\s+${QN}\\s+(?:to\\s+|as\\s+|into\\s+)?(?:a\\s+)?(multiple choice|mcq|objective|written|spoken|long answer|short answer|descriptive)`));
+  if (m && qnum(m[1]) != null) return { type: 'tp', op: 'type', n: qnum(m[1]), kind: /multiple|mcq|objective/.test(m[2]) ? 'mcq' : 'text' };
+  m = t.match(new RegExp(`\\b(?:the\\s+)?(?:correct\\s+|right\\s+)?(?:answer|option)\\s+(?:for|of|to)\\s+question\\s+${QN}\\s+(?:is\\s+)?(?:option\\s+)?([a-d]|ay|be|bee|see|sea|dee|di|one|two|three|four|[1-4])\\b`)) ||
+    t.match(new RegExp(`\\bquestion\\s+${QN}\\s+(?:correct\\s+|right\\s+)?(?:answer|option)\\s+(?:is\\s+)?(?:option\\s+)?([a-d]|ay|be|bee|see|sea|dee|di|one|two|three|four|[1-4])\\b`));
+  if (m && qnum(m[1]) != null && LETTER[m[2]] != null) return { type: 'tp', op: 'answer', n: qnum(m[1]), index: LETTER[m[2]] };
+  m = t.match(new RegExp(`\\boption\\s+([a-d]|ay|be|bee|see|sea|dee)\\s+(?:of|for)\\s+question\\s+${QN}\\s+(?:is|should be|to)\\s+(.+)$`));
+  if (m && LETTER[m[1]] != null && qnum(m[2]) != null) return { type: 'tp', op: 'option', n: qnum(m[2]), index: LETTER[m[1]], text: m[3] };
+  m = t.match(new RegExp(`\\bread\\s+(?:out\\s+)?(?:the\\s+)?question\\s+(?:number\\s+)?${QN}\\b`));
+  if (m && qnum(m[1]) != null) return { type: 'tp', op: 'read', n: qnum(m[1]) };
+  if (/\bhow many questions\b|\b(read|tell|summari[sz]e)\b.*\b(paper|test|questions)\b|\btotal marks\b/.test(t)) return { type: 'tp', op: 'summary' };
+  m = t.match(new RegExp(`\\b(?:change|set|make|replace)\\s+question\\s+${QN}\\s+(?:text\\s+)?(?:to|as|with)\\s+(.{6,})$`)) || t.match(new RegExp(`\\bquestion\\s+${QN}\\s+(?:should be|text is|says|should say)\\s+(.{6,})$`));
+  if (m && qnum(m[1]) != null) return { type: 'tp', op: 'text', n: qnum(m[1]), text: m[2] };
+  m = t.match(/\b(?:title|name)\s+(?:of (?:the |this )?test\s+)?(?:is|should be|to)\s+(.{3,})$/) || t.match(/\b(?:rename|call)\s+(?:the |this )?test\s+(?:to\s+)?(.{3,})$/);
+  if (m) return { type: 'tp', op: 'title', text: m[1] };
+  m = t.match(new RegExp(`\\b(?:set\\s+)?time\\s+(?:to\\s+|is\\s+)?${NUM}\\s+minutes?\\b`)) || t.match(new RegExp(`\\b${NUM}\\s+minutes?\\b`));
+  if (m && spokenNumber(m[1]) != null) return { type: 'tp', op: 'time', minutes: spokenNumber(m[1]) };
+  if (/\b(one|an) hour\b/.test(t)) return { type: 'tp', op: 'time', minutes: 60 };
+  const ref = /\bclass\b/.test(t) && /\b(set|change|make|for|assign)\b/.test(t) ? classRef(t) : null;
+  if (ref) return { type: 'tp', op: 'class', ref };
+  return null;
 }
 
 // ── several instructions in one breath: "create class 8 B and then a new test for it" ──
@@ -165,7 +261,7 @@ export function teacherCommand(text, ctx = {}) {
   if (/\b(new|create|make|draft|add|set) (a )?(new )?(test|paper|question paper|exam)\b/.test(t)) {
     const ref = classRef(t);
     let c = ref ? matchClass(ref, ctx.classes) : null;
-    if (!c && ctx.lastClassId && /\b(for )?(it|that class|this class|the same class|them)\b/.test(t)) c = (ctx.classes || []).find((x) => x.id === ctx.lastClassId) || null;
+    if (!c && ctx.lastClassId && /\b(for )?(it|that class|this class|the same class|them)\b|\bfor (this|that)\b/.test(t)) c = (ctx.classes || []).find((x) => x.id === ctx.lastClassId) || null;
     return { type: 'go', path: '/new', label: 'New test', prefill: c ? { classId: c.id } : undefined };
   }
   if (/\b(un ?publish)\b/.test(t)) return { type: 'unpublish' };

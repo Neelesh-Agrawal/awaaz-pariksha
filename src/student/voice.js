@@ -98,7 +98,9 @@ export function isEcho(heard, said = lastSaid) {
   const s = new Set(words(said));
   if (h.length < 3 || !s.size) return false;
   const inSaid = h.filter((w) => s.has(w)).length;
-  return inSaid / h.length >= 0.8;
+  // An echo through the speakers repeats most of the sentence. A person repeating a phrase the
+  // app suggested ("…say draft it with AI") says only part of it: that is an answer, not an echo.
+  return inSaid / h.length >= 0.8 && h.length >= Math.max(3, Math.ceil(s.size * 0.5));
 }
 
 /**

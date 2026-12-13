@@ -1,7 +1,7 @@
 // One class: its students, and three ways to add them (one at a time, paste, or upload a file).
 // Before a list is saved, the teacher sees exactly what will change. Past results stay linked:
 // students are matched by roll number, and anyone with test records cannot be removed.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseClassList } from '../../lib/classList.js';
 import { fileToText } from '../../lib/pdfText.js';
 import { toast, confirmDialog } from '../../ui/feedback.jsx';
@@ -53,6 +53,18 @@ export default function ClassPage({ store, id, reload }) {
     }
   };
 
+  // Voice commands for this page (set up before any early return: hooks run in the same order every time).
+  const voiceRef = useRef(null);
+  useEffect(() => {
+    const on = (e) => {
+      if (!/^class/.test(e.detail.type)) return;
+      e.detail.handled = true;
+      if (!voiceRef.current) return e.detail.done('The class is still loading. Try again.');
+      voiceRef.current(e.detail).then(e.detail.done, (err) => e.detail.done(err.message));
+    };
+    window.addEventListener('awaaz:page', on);
+    return () => window.removeEventListener('awaaz:page', on);
+  }, []);
   if (cls === null) return <p className="muted">Loading…</p>;
   if (!cls) return <p>Class not found. <a href="/teacher/classes">Back to classes</a></p>;
 
@@ -114,6 +126,54 @@ export default function ClassPage({ store, id, reload }) {
   const removeOne = async (s) => {
     const ok = await confirmDialog({ title: `Remove ${s.name}?`, body: `Roll ${s.roll} will be removed from ${className(cls)}. A student who already took a test cannot be removed.`, confirm: 'Remove', danger: true });
     if (ok) run(async () => { await store.removeStudent(s.id, s.name); toast(`Removed ${s.name}.`); });
+  };
+
+  // ── by voice (the dashboard's voice loop sends class-page commands here) ──
+  voiceRef.current = async (cmd) => {
+    const list = await store.listStudents(id);
+    const label = className(cls);
+    if (cmd.type === 'classSay') return cmd.say;
+    if (cmd.type === 'classRead') {
+      if (!list.length) return `${label} has no students yet. Say add, then roll number and name.`;
+      const names = list.slice(0, 15).map((x) => `roll ${x.roll}, ${x.name}`).join('; ');
+      return `${label} has ${list.length} ${list.length === 1 ? 'student' : 'students'}: ${names}${list.length > 15 ? ', and more' : ''}.`;
+    }
+    if (cmd.type === 'classAdd') {
+      const added = [];
+      const skipped = [];
+      for (const r of cmd.rows) {
+        const same = list.find((x) => String(x.roll).toUpperCase() === String(r.roll).toUpperCase());
+        if (same) {
+          skipped.push(same.name.toLowerCase() === r.name.toLowerCase() ? `${r.name} is already roll ${r.roll}` : `roll ${r.roll} is already ${same.name}`);
+          continue;
+        }
+        try {
+          await store.addStudent(id, { roll: r.roll, name: r.name });
+          added.push(`${r.name}, roll ${r.roll}`);
+        } catch (e) {
+          skipped.push(`${r.name}: ${e.message}`);
+        }
+      }
+      await load();
+      const total = (await store.listStudents(id)).length;
+      if (added.length) toast(`Added ${added.length} ${added.length === 1 ? 'student' : 'students'}.`);
+      return `${added.length ? `Added ${added.join('; ')}.` : 'Nobody new was added.'}${skipped.length ? ` ${skipped.join('. ')}.` : ''} ${label} now has ${total} ${total === 1 ? 'student' : 'students'}.`;
+    }
+    if (cmd.type === 'classRemove') {
+      const who = cmd.roll
+        ? list.find((x) => String(x.roll).toUpperCase() === String(cmd.roll).toUpperCase())
+        : list.find((x) => x.name.toLowerCase() === cmd.name.toLowerCase()) || list.find((x) => x.name.toLowerCase().startsWith(cmd.name.toLowerCase()));
+      if (!who) return cmd.roll ? `There is no roll ${cmd.roll} in ${label}.` : `I could not find ${cmd.name} in ${label}.`;
+      try {
+        await store.removeStudent(who.id, who.name);
+      } catch (e) {
+        return e.message;
+      }
+      await load();
+      toast(`Removed ${who.name}.`);
+      return `Removed ${who.name}, roll ${who.roll}.`;
+    }
+    return '';
   };
 
   const deleteClass = async () => {

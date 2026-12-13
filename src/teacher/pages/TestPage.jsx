@@ -45,6 +45,18 @@ export default function TestPage({ store, id, reload }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
+  // Voice commands for this page (before any early return).
+  const voicePage = useRef(null);
+  useEffect(() => {
+    const on = (e) => {
+      if (e.detail.type !== 'tp') return;
+      e.detail.handled = true;
+      if (!voicePage.current) return e.detail.done('The test is still loading. Try again.');
+      voicePage.current(e.detail).then(e.detail.done, (err) => e.detail.done(err.message));
+    };
+    window.addEventListener('awaaz:page', on);
+    return () => window.removeEventListener('awaaz:page', on);
+  }, []);
   if (t === null) return <p className="muted">Loading…</p>;
   if (!t) return <p>Test not found. <a href="/teacher/tests">Back to tests</a></p>;
   const published = t.status === 'published';
@@ -186,6 +198,118 @@ export default function TestPage({ store, id, reload }) {
       setDirty(false);
       toast(`New draft: ${d.questions.length} questions.`);
     });
+  };
+  // ── by voice: test-page commands (testPageCommand). Each change is saved at once. ──
+  voicePage.current = async (cmd) => {
+    const qs = t.questions;
+    const say = (x) => x;
+    const n = cmd.n === -1 ? qs.length : cmd.n;
+    const at = n != null ? n - 1 : null;
+    const editing = !['read', 'summary', 'save', 'redraft'].includes(cmd.op);
+    if (editing && published) return say('This test is published, so its questions are locked. Say unpublish, then try again.');
+    if (['add', 'remove', 'type'].includes(cmd.op) && taken) return say(`${taken} ${taken === 1 ? 'student has' : 'students have'} taken this test, so questions cannot be added, removed or changed in type. Make a new test instead.`);
+    if (at != null && (at < 0 || at >= qs.length)) return say(`There is no question ${n}. This paper has ${qs.length} ${qs.length === 1 ? 'question' : 'questions'}.`);
+    const sumOf = (list) => list.reduce((a2, q) => a2 + (Number(q.marks) || 0), 0);
+    const keep = async (patch) => {
+      const next = { ...t, ...patch };
+      if (patch.questions) next.total_marks = sumOf(patch.questions);
+      setT(next);
+      const saved = await store.saveTest({ ...next, warnings: validatePaper({ questions: next.questions }, { totalMarks: next.total_marks }).warnings });
+      setT(saved);
+      setDirty(false);
+      return saved;
+    };
+    const setQ = (i, patch) => qs.map((q, k) => (k === i ? { ...q, ...patch } : q));
+    if (cmd.op === 'add') {
+      const fresh = Array.from({ length: Math.max(1, Math.min(10, cmd.count || 1)) }, () => {
+        const q = blankQuestion();
+        return cmd.kind === 'mcq' ? { ...q, type: 'mcq', options: ['', '', '', ''], rubric: [] } : q;
+      });
+      if (cmd.text) fresh[0] = { ...fresh[0], text: cmd.text.charAt(0).toUpperCase() + cmd.text.slice(1).replace(/([^?.!])$/, '$1?') };
+      await keep({ questions: [...qs, ...fresh] });
+      const first = qs.length + 1;
+      setTimeout(() => document.getElementById(`q-${first - 1}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100);
+      toast(`Question ${first}${fresh.length > 1 ? ` to ${first + fresh.length - 1}` : ''} added.`);
+      return fresh.length > 1
+        ? `Added questions ${first} to ${first + fresh.length - 1}. Say question ${first} should be, then the question.`
+        : cmd.text ? `Question ${first} added: ${fresh[0].text} It is worth ${fresh[0].marks} marks. Say a different number of marks, or write the marking guides with AI.`
+          : `Question ${first} added. Say question ${first} should be, then the question. Or type it.`;
+    }
+    if (cmd.op === 'remove') {
+      await keep({ questions: qs.filter((_, k) => k !== at) });
+      toast(`Question ${n} removed.`);
+      return `Removed question ${n}. The paper now has ${qs.length - 1} questions.`;
+    }
+    if (cmd.op === 'marks') {
+      const q = qs[at];
+      const rubric = q.rubric.length === 1 || q.type === 'mcq' ? q.rubric.map((r) => ({ ...r, marks: cmd.marks })) : q.rubric;
+      const list = setQ(at, { marks: cmd.marks, rubric });
+      await keep({ questions: list });
+      const off = q.type !== 'mcq' && rubric.length > 1 && rubric.reduce((a2, r) => a2 + (Number(r.marks) || 0), 0) !== cmd.marks;
+      return `Question ${n} is now worth ${cmd.marks} marks. The paper totals ${sumOf(list)}.${off ? ' Its marking points no longer add up: say write the marking guides with AI, or fix them on screen.' : ''}`;
+    }
+    if (cmd.op === 'type') {
+      const q = qs[at];
+      const patch = cmd.kind === 'mcq' ? { type: 'mcq', options: q.options.length ? q.options : ['', '', '', ''] } : { type: 'text', options: [], answer_index: -1 };
+      await keep({ questions: setQ(at, patch) });
+      return cmd.kind === 'mcq' ? `Question ${n} is now multiple choice. Say option A of question ${n} is, then the text, for each option, and then the correct answer.` : `Question ${n} is now a spoken answer.`;
+    }
+    if (cmd.op === 'answer') {
+      const q = qs[at];
+      if (q.type !== 'mcq') return `Question ${n} is not multiple choice. Say make question ${n} multiple choice first.`;
+      const letter = 'ABCD'[cmd.index];
+      await keep({ questions: setQ(at, { answer_index: cmd.index, rubric: [{ point: `Chooses ${letter}${q.options[cmd.index] ? `: ${q.options[cmd.index]}` : ''}`, marks: q.marks }] }) });
+      return `The correct answer for question ${n} is ${letter}${q.options[cmd.index] ? `, ${q.options[cmd.index]}` : ''}.`;
+    }
+    if (cmd.op === 'option') {
+      const q = qs[at];
+      if (q.type !== 'mcq') return `Question ${n} is not multiple choice.`;
+      const options = [...(q.options.length ? q.options : ['', '', '', ''])];
+      options[cmd.index] = cmd.text.charAt(0).toUpperCase() + cmd.text.slice(1);
+      await keep({ questions: setQ(at, { options }) });
+      return `Option ${'ABCD'[cmd.index]} of question ${n} is ${options[cmd.index]}.`;
+    }
+    if (cmd.op === 'text') {
+      const text = cmd.text.charAt(0).toUpperCase() + cmd.text.slice(1).replace(/([^?.!])$/, '$1?');
+      await keep({ questions: setQ(at, { text }) });
+      return `Question ${n} is now: ${text}`;
+    }
+    if (cmd.op === 'read') {
+      const q = qs[at];
+      return `Question ${n}, ${q.marks} marks: ${q.text || 'no text yet'}${q.type === 'mcq' ? ` Options: ${q.options.map((o, k) => `${'ABCD'[k]}, ${o || 'empty'}`).join('; ')}.${q.answer_index >= 0 ? ` Correct: ${'ABCD'[q.answer_index]}.` : ' No correct option yet.'}` : ''}`;
+    }
+    if (cmd.op === 'summary') {
+      const missing = qs.filter((q) => (q.type === 'mcq' ? q.answer_index < 0 : !q.rubric.some((r) => String(r.point || '').trim()))).length;
+      return `${t.title || 'This test'}: ${qs.length} questions, ${sumOf(qs)} marks${t.duration_min ? `, ${t.duration_min} minutes` : ''}. ${published ? `Published, code ${spacedCode(t.code)}.` : 'Not published yet.'}${missing ? ` ${missing} ${missing === 1 ? 'question needs' : 'questions need'} a marking guide.` : ''}`;
+    }
+    if (cmd.op === 'title') {
+      const title = cmd.text.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+      await keep({ title });
+      return `The test is now called ${title}.`;
+    }
+    if (cmd.op === 'time') {
+      await keep({ duration_min: cmd.minutes });
+      return `Time set to ${cmd.minutes} minutes, plus compensatory time.`;
+    }
+    if (cmd.op === 'class') {
+      const c = classes.find((x) => Number((`${x.name}`.match(/\d+/) || [])[0]) === cmd.ref.num && (!cmd.ref.section || String(x.section).toUpperCase() === cmd.ref.section));
+      if (!c) return `There is no Class ${cmd.ref.num}${cmd.ref.section ? ` ${cmd.ref.section}` : ''}. Create it first.`;
+      await keep({ class_id: c.id });
+      return `This test is now for ${className(c)}.`;
+    }
+    if (cmd.op === 'guides') {
+      if (!missing) return 'Every question already has a marking guide.';
+      writeGuides();
+      return `Writing marking guides for ${missing} ${missing === 1 ? 'question' : 'questions'}. This takes a few seconds.`;
+    }
+    if (cmd.op === 'save') {
+      if (published) return 'This test is published; there is nothing to save.';
+      await save();
+      toast('Saved.');
+      return 'Saved.';
+    }
+    if (cmd.op === 'redraft') return 'To replace every question with a new AI draft, press Make a new draft at the bottom of the page. I will not throw your questions away by voice.';
+    return '';
   };
   voiceAct.current = (what) => {
     if (what === 'publish' && !published && t.questions.length) publish();

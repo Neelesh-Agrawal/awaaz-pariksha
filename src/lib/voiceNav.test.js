@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { studentChoice, teacherCommand, newTestCommand, classRef, splitCommands } from './voiceNav.js';
+import { studentChoice, teacherCommand, newTestCommand, classRef, splitCommands, classPageCommand, testPageCommand } from './voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from './demoMode.js';
 import { createLocalStore } from './store/local.js';
 
@@ -138,5 +138,51 @@ describe('several instructions at once', () => {
   it('"a new test for it" uses the class just created or opened', () => {
     const classes = [{ id: 'z', name: 'Class 9', section: 'C' }];
     expect(teacherCommand('create a new test for it', { classes, lastClassId: 'z' })).toMatchObject({ path: '/new', prefill: { classId: 'z' } });
+  });
+});
+
+describe('class page by voice', () => {
+  const add = (h) => classPageCommand(h);
+  it('adds students however the roll and name are said', () => {
+    const two = [{ roll: '1', name: 'Neelesh' }, { roll: '2', name: 'Aryan' }];
+    expect(add('add roll no 1 neelesh roll no 2 aryan')).toEqual({ type: 'classAdd', rows: two });
+    expect(add('Add Roll No. 1 Neelesh, Roll No. 2 Aryan')).toEqual({ type: 'classAdd', rows: two });
+    expect(add('add neelesh roll 1 and aryan roll 2')).toEqual({ type: 'classAdd', rows: two });
+    expect(add('add student riya sharma roll number fourteen').rows).toEqual([{ roll: '14', name: 'Riya Sharma' }]);
+    expect(add('role number 3 kavya nair').rows).toEqual([{ roll: '3', name: 'Kavya Nair' }]);
+  });
+  it('removes, reads, and explains', () => {
+    expect(add('remove roll 2')).toEqual({ type: 'classRemove', roll: '2' });
+    expect(add('remove aryan')).toEqual({ type: 'classRemove', name: 'Aryan' });
+    expect(add('how many students')).toEqual({ type: 'classRead' });
+    expect(add('add students').type).toBe('classSay');
+    expect(add('delete this class').type).toBe('classSay');
+  });
+});
+
+describe('test page by voice', () => {
+  const tp = (h) => testPageCommand(h);
+  it('adds questions instead of making a new test', () => {
+    expect(tp('add one more question')).toMatchObject({ op: 'add', kind: 'text', count: 1 });
+    expect(tp('add a multiple choice question')).toMatchObject({ op: 'add', kind: 'mcq' });
+    expect(tp('add another question what is respiration')).toMatchObject({ op: 'add', text: 'what is respiration' });
+    expect(tp('add 2 more questions')).toMatchObject({ op: 'add', count: 2 });
+    expect(tp('create a new test')).toBeNull();
+    expect(tp('new test for class 6 b')).toBeNull();
+  });
+  it('edits questions, marks, type, answers and options', () => {
+    expect(tp('remove question 3')).toMatchObject({ op: 'remove', n: 3 });
+    expect(tp('delete the last question')).toMatchObject({ op: 'remove', n: -1 });
+    expect(tp('question 2 is worth 4 marks')).toMatchObject({ op: 'marks', n: 2, marks: 4 });
+    expect(tp('set marks of question 1 to five')).toMatchObject({ op: 'marks', n: 1, marks: 5 });
+    expect(tp('make question 3 multiple choice')).toMatchObject({ op: 'type', n: 3, kind: 'mcq' });
+    expect(tp('the correct answer for question 4 is B')).toMatchObject({ op: 'answer', n: 4, index: 1 });
+    expect(tp('option b of question 4 is stomata')).toMatchObject({ op: 'option', n: 4, index: 1, text: 'stomata' });
+    expect(tp('change question 2 to what is chlorophyll')).toMatchObject({ op: 'text', n: 2, text: 'what is chlorophyll' });
+    expect(tp('question 6 should be why do leaves fall')).toMatchObject({ op: 'text', n: 6 });
+    expect(tp('set class to 7 a')).toMatchObject({ op: 'class', ref: { num: 7, section: 'A' } });
+    expect(tp('write the marking guides with AI')).toMatchObject({ op: 'guides' });
+    expect(tp('save')).toMatchObject({ op: 'save' });
+    expect(tp('how many questions')).toMatchObject({ op: 'summary' });
   });
 });

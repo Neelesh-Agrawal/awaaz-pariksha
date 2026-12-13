@@ -16,7 +16,7 @@ import { answerText } from '../lib/sentences.js';
 import { totalOf } from '../../shared/markAgent.js';
 import { sha256Hex } from '../lib/audioStore.js';
 import Receipt from '../ui/Receipt.jsx';
-import { teacherCommand, newTestCommand, splitCommands, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
+import { teacherCommand, newTestCommand, classPageCommand, testPageCommand, splitCommands, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen, startWake, micAllowed } from '../student/voice.js';
 import { Masthead, TabBar, MicButton, VoiceDock, PageHead, Empty, Stat, StatusBar, useOnline, useAiStatus } from '../ui/Shell.jsx';
@@ -195,6 +195,18 @@ export default function TeacherApp() {
       { id: 'stopVoice', label: 'Stop listening' },
       { id: 'signout', label: 'Sign out' },
     ];
+    const r = routeRef.current;
+    if (/^\/test\//.test(r)) {
+      list.unshift(
+        { id: 'tp:add', label: 'Add a question to the test that is open now' },
+        { id: 'tp:add-mcq', label: 'Add a multiple-choice question to the open test' },
+        { id: 'tp:guides', label: 'Write the marking guides for the open test with AI' },
+        { id: 'tp:summary', label: 'Tell me about the open test (questions, marks)' },
+        { id: 'tp:save', label: 'Save the open test' },
+      );
+      list.find((x) => x.id === 'go:/new').label = 'Make a brand-new, separate test (not this one)';
+    }
+    if (/^\/class\//.test(r)) list.unshift({ id: 'class:read', label: 'Tell me the students in the open class' }, { id: 'class:help', label: 'Add or remove students in the open class' });
     for (const c of d.classes) list.push({ id: `go:/class/${c.id}`, label: `Open class ${className(c)}` });
     for (const t of d.tests) {
       list.push({ id: `go:/test/${t.id}`, label: `Open the test "${t.title}"` });
@@ -208,6 +220,9 @@ export default function TeacherApp() {
       const r = await fetch('/api/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: heard, actions }) });
       const out = await r.json();
       if (!out?.id || out.id === 'none') return null;
+      if (out.id.startsWith('tp:')) return { type: 'tp', op: out.id === 'tp:add-mcq' ? 'add' : out.id.slice(3), kind: out.id === 'tp:add-mcq' ? 'mcq' : 'text', count: 1, text: '', ai: true };
+      if (out.id === 'class:read') return { type: 'classRead', ai: true };
+      if (out.id === 'class:help') return { type: 'classSay', say: 'Say add, then each roll number and name. For example: add roll 1 Neelesh, roll 2 Aryan. Or say remove roll 2.', ai: true };
       if (out.id.startsWith('go:')) {
         const path = out.id.slice(3);
         const named = { '/new': 'a new test', '/profile': 'your profile', '/classes': 'Classes', '/tests': 'Tests', '/results': 'Results', '/analytics': 'Analytics' }[path];
@@ -223,7 +238,19 @@ export default function TeacherApp() {
   const perform = (cmd) => {
     const d = dataRef.current;
     const r = routeRef.current;
-    if (cmd.type === 'help') return TEACHER_VOICE_HELP;
+    if (cmd.type === 'help') {
+      if (/^\/class\//.test(r)) return 'On a class page you can say: add roll 1 Neelesh, roll 2 Aryan. Remove roll 2. How many students. Or go anywhere: open the tests, new test for this class.';
+      if (/^\/test\//.test(r)) return 'On a test you can say: add a question. Add a multiple choice question. Question 3 should be, then the question. Question 2 is worth 4 marks. Make question 3 multiple choice. Option A of question 3 is, then the text. The correct answer for question 3 is B. Remove question 4. Read question 2. Write the marking guides with AI. How many questions. Publish this test.';
+      if (r === '/new') return 'Say the class, the subject and the chapters, like class 8 B, subject science, chapters photosynthesis. Then the number of questions, marks and time if you want. Then say draft it with AI.';
+      return TEACHER_VOICE_HELP;
+    }
+    if (cmd.type === 'tp' || /^class(Add|Remove|Read|Say)$/.test(cmd.type)) {
+      return new Promise((resolve) => {
+        const detail = { ...cmd, handled: false, done: resolve };
+        window.dispatchEvent(new CustomEvent('awaaz:page', { detail }));
+        if (!detail.handled) resolve(cmd.type === 'tp' ? 'Open a test first.' : 'Open a class first.');
+      });
+    }
     if (cmd.type === 'newTest') {
       return new Promise((resolve) => {
         const detail = { ...cmd, handled: false, done: resolve };
@@ -315,9 +342,12 @@ export default function TeacherApp() {
       let stopNow = false;
       for (let k = 0; k < parts.length && id === voiceRun.current; k++) {
         const part = parts[k];
-        const ctx = { classes: dataRef.current.classes, tests: dataRef.current.tests, lastClassId: lastClass.current };
+        // The class on screen counts as "this class" too.
+        const onClass = (routeRef.current.match(/^\/class\/([^/]+)/) || [])[1];
+        const ctx = { classes: dataRef.current.classes, tests: dataRef.current.tests, lastClassId: onClass || lastClass.current };
         // On the New test page, the form's own words come first ("class 8 B" selects it there).
-        let cmd = routeRef.current === '/new' ? newTestCommand(part, ctx) : null;
+        const r0 = routeRef.current;
+        let cmd = r0 === '/new' ? newTestCommand(part, ctx) : /^\/class\//.test(r0) ? classPageCommand(part) : /^\/test\//.test(r0) ? testPageCommand(part) : null;
         if (!cmd) cmd = teacherCommand(part, ctx);
         // In a noisy room the microphone also hears other people. Long talk that names nothing on this
         // dashboard is background chatter: show it, don't send it to the AI, don't answer it.
