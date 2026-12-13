@@ -165,12 +165,12 @@ export default function Landing() {
                 <div className="ed-pic-rings"><i /><i /><i /></div>
               </div>
               <h3><span>1</span> She hears the question</h3>
-              <p>Read aloud, in English, हिंदी or தமிழ். She never has to see the paper.</p>
+              <p>Read aloud in English, हिंदी, தமிழ், മലയാളം, తెలుగు or ಕನ್ನಡ. She never has to see the paper.</p>
             </li>
             <li className="ed-m">
               <div className="ed-m-pic ed-pic-speak" aria-hidden="true"><Dictation /></div>
               <h3><span>2</span> She speaks the answer</h3>
-              <p>Every word is written exactly as she says it. “Awaaz, change water to oxygen” fixes one word.</p>
+              <p>Every word is written exactly as she says it. A sound-alike word? She spells it: “their, T H E R E”.</p>
             </li>
             <li className="ed-m">
               <div className="ed-m-pic ed-pic-seal" aria-hidden="true">

@@ -747,6 +747,7 @@ const SAY = (
   <ul className="s-say">
     <li><q>Awaaz, read my answer</q></li>
     <li><q>Change carbon dioxide to CO2</q></li>
+    <li><q>their, T H E R E</q> (spell a word)</li>
     <li><q>Awaaz, undo</q></li>
     <li><q>Next question</q> · <q>Go to question 4</q></li>
     <li><q>Read the options</q> · <q>Option B</q> · <q>Lock it</q></li>
@@ -764,6 +765,7 @@ const FAQ = {
   )],
   say: ['What can I say during a test?', SAY],
   fix: ['I said a wrong word. How do I fix it?', <p>Say “Awaaz”, then the change: “change water to oxygen”, “delete the word green”, or “undo”. The app reads the new sentence back so you know it worked.</p>],
+  spell: ['A word sounds like another one. How do I get the right one?', <p>Spell it straight after the word: “he was their, T H E R E”. The letters become the word, and the sound-alike word before it is replaced, so your answer says “there”. You can also spell after a pause, or say “Awaaz, change their to T H E R E”.</p>],
   start: ['How does a student start without seeing the screen?', <p>Press any key, or tap anywhere that is not a button: browsers allow no sound before that first touch. Then the student says the test code (in parts is fine), their name, and “yes”. The test starts by itself. After that, saying “Awaaz” wakes the voice guide.</p>],
   lang: ['Which languages can I use?', <p>English, हिंदी, தமிழ், മലയാളം, తెలుగు or ಕನ್ನಡ: pick one at the top, or say its name at any time. The app switches only if this device has a voice for it, so nobody is left in silence (Android phones usually have them all). In Malayalam, Telugu and Kannada the questions are read and answered in your language, and the app’s instructions are in English for now. Hinglish is kept exactly as you say it.</p>],
   change: ['Does the computer change my answer?', <p>Never. Your words are kept exactly as spoken, and every answer, fix and choice is sealed in a record that can’t be edited. A computer may suggest marks, but your teacher decides each one.</p>],
@@ -772,8 +774,8 @@ const FAQ = {
   noise: ['It is noisy here. What helps?', <p>A headset with a microphone close to your mouth. The app hears everyone near the microphone, so in a busy room a headset makes the biggest difference.</p>],
 };
 const FAQ_ORDER = {
-  test: ['how', 'start', 'say', 'fix', 'lang', 'change', 'noise'],
-  practice: ['practice', 'say', 'fix', 'lang', 'noise'],
+  test: ['how', 'start', 'say', 'fix', 'spell', 'lang', 'change', 'noise'],
+  practice: ['practice', 'say', 'fix', 'spell', 'lang', 'noise'],
   results: ['results', 'change', 'start', 'lang'],
 };
 

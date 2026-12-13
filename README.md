@@ -19,12 +19,12 @@ Everything works by click and by voice, on both sides.
 
 | Teacher | Student |
 |---|---|
-| Classes with class lists: type, paste from a spreadsheet, or upload a CSV, text or PDF file (try the files in `samples/`) | Join by voice: 6-digit test code, then name, then "Roll 14, Riya Sharma. Is that you?" |
-| **AI-drafted papers** from the chapters, answerable by voice, with marking points. The teacher edits, approves and publishes a code. Questions that need eyes are flagged | Hear each question; speak the answer; "Awaaz, read my answer"; "change carbon to CO2"; undo; submit |
+| Classes with class lists: type, paste from a spreadsheet, upload a CSV, text or PDF file (try the files in `samples/`), or say "add roll 1 Neelesh, roll 2 Aryan" | Join by voice: 6-digit test code, then name, then "Roll 14, Riya Sharma. Is that you?" |
+| **AI-drafted papers** from the chapters, or an uploaded paper with **AI-written marking guides**. Answerable by voice; questions that need eyes are flagged. The teacher edits, approves and publishes a code; versions in Hindi, Tamil, Malayalam, Telugu and Kannada are made at publish | Hear each question; speak the answer; "Awaaz, read my answer"; "change carbon to CO2"; **spell a sound-alike word** ("their, T H E R E" keeps "there"); undo; submit |
 | **AI mark suggestions with evidence**: for each marking point the AI must quote the student's own words; code rejects quotes that are not in the answer. The teacher accepts or changes every mark | A **seal code** at submit proves what was sent |
 | Listen to the **student's own voice** for any sentence; each recording is checked against its sealed hash | **My results**: marks and feedback, shown and read aloud |
-| Results per test; analytics by question; "teach again: most missed marking points" | English, Hindi or Tamil spoken guide on the home screen; it only offers languages the device can speak |
-| Voice commands: "open class 8 B", "publish this test", "how did the class do" | Practice paper with no marks and nothing sent |
+| Results per test; analytics by question; "teach again: most missed marking points" | Spoken guide in English, Hindi, Tamil, Malayalam, Telugu or Kannada (a dropdown, or say the language); it only offers languages the device can speak |
+| Voice on every page, several instructions at once: "create class 6 B and then a new test for it", "add one more question", "question 2 is worth 4 marks", "publish this test", "how did the class do" | Practice paper with no marks and nothing sent; results as report cards |
 
 ## Why it can be trusted
 
@@ -67,7 +67,7 @@ There is **one thing to remember**:
 - **Unsure phrases** are kept and marked in the log; the student is never stopped to answer a question.
 - **Languages:**
   - Answers can be in English, Hindi (including Hinglish), Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Urdu or Odia. Each browser supports a different subset.
-  - The app talks in English, Hindi or Tamil.
+  - The student home talks in English, Hindi, Tamil, Malayalam, Telugu or Kannada. Exam instructions are in English, Hindi or Tamil; Malayalam, Telugu and Kannada students hear the instructions in English and the questions in their language.
   - Instructions are heard in the app's language even while answers are heard in another.
 - **Devices:** a laptop, an Android phone or an iPhone, in the browser.
 - **Screen:** light mode only.
@@ -261,7 +261,7 @@ English (`en-IN`), Hindi (`hi-IN`) and Tamil (`ta-IN`). Students choose by voice
 | `src/lib/micLevel.js` | Voice loudness for the orb (Web Audio `AnalyserNode`). |
 | `src/lib/paperParser.js`, `src/lib/pdfText.js` | Question paper parsing and PDF text extraction. |
 | `src/lib/sentences.js` | Sentences, paragraphs, words, spoken punctuation and fuzzy word matching. |
-| `src/i18n.js`, `src/data/questions.js` | Prompts, labels and the built-in paper in all three languages. |
+| `src/i18n.js`, `src/data/questions.js` | Exam prompts, labels and the built-in paper in English, Hindi and Tamil. `src/student/homePrompts.js` has the student home in six languages. |
 | `src/App.jsx`, `src/components/*` | The interface: status card and voice orb, question card and options, palette, controls, teacher setup, answer sheet and activity log. |
 
 Answers are stored **exactly as recognized**. Nothing is translated, corrected or generated. Recognition results with a confidence above 0 but below 0.6 are read back with "Keep it? Yes or no."
@@ -278,7 +278,7 @@ After submission, **Print answer sheet** and **Print activity log** open Chrome'
 
 ## Testing
 
-`npm test` runs 259 tests, including the full voice flow with a fake recogniser: dictation, editing, multiple choice pick → think → change → lock, review marks, thinking time with no reminders, the timer with compensatory time, and the paper parser on CBSE, NEET, Hindi and Tamil layouts.
+`npm test` runs 278 tests, including the full voice flow with a fake recogniser: dictation, editing, multiple choice pick → think → change → lock, review marks, thinking time with no reminders, the timer with compensatory time, and the paper parser on CBSE, NEET, Hindi and Tamil layouts.
 
 ## How this was built
 

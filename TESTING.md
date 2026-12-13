@@ -52,7 +52,9 @@ The one rule: **to give an instruction, tap anywhere, press Space, or say "Awaaz
 9. Say **"submit"**, then **"yes"**. Look at the answer sheet.
 
 Also try:
-- Hindi or Tamil: say "Hindi" or "Tamil" on the student home.
+- Other languages: pick one in the dropdown, or say "Hindi", "Tamil", "Malayalam", "Telugu" or "Kannada" on the student home (only languages the device can speak are offered; Android phones usually have them all).
+- Spelling a sound-alike word: say "he was their, T H E R E"; the answer keeps "there".
+- Teacher by voice: "create class 6 B and then a new test for it", on a class "add roll 1 Neelesh roll 2 Aryan", on a test "add one more question".
 - Mixing languages in an answer.
 - "How much time is left", "let me think", "mark for review".
 - A noisy room.

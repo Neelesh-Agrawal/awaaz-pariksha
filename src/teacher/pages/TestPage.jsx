@@ -1,6 +1,6 @@
 // Review, edit, approve and publish one test. Each question is one clean block; the marking
 // guide (points, model answer, chapter, concept) folds away. Every action says what happened.
-// Publishing also makes versions in Hindi and Tamil, so each student hears the paper in the
+// Publishing also makes versions in Hindi, Tamil, Malayalam, Telugu and Kannada, so each student hears the paper in the
 // language they chose. Voice: "publish this test" / "unpublish" arrive as an 'awaaz:teacher' event.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { validatePaper } from '../../../shared/paperAgent.js';
