@@ -3,13 +3,49 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Awaaz Pariksha – voice-first practice exam prototype for blind and low-vision students." />
+    <meta name="description" content="Awaaz Pariksha: exams in your own voice, for blind and low-vision students. Teachers set the paper, students answer by speaking, teachers decide the marks." />
     <meta name="color-scheme" content="only light" />
     <meta name="theme-color" content="#f5f4f0" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Awaaz Pariksha</title>
   </head>
   <body>
+    <!-- First visit to the home page: a voice that "speaks" while the app loads. Shown at once, before
+         any JavaScript bundle; the home page removes it. Other pages never see it. -->
+    <div id="boot" aria-hidden="true">
+      <div class="boot-dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="boot-word"><span>Awaaz</span> Pariksha</p>
+      <p class="boot-sub">listening…</p>
+    </div>
+    <style>
+      #boot { position: fixed; inset: 0; z-index: 9999; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+        background: #1c2a5c; color: #fffdf7; font-family: 'Mukta', system-ui, sans-serif; transition: opacity .55s ease, visibility .55s; }
+      .boot-on #boot { display: flex; }
+      #boot.is-gone { opacity: 0; visibility: hidden; }
+      .boot-dots { display: flex; gap: 10px; align-items: center; height: 72px; }
+      .boot-dots i { width: 12px; height: 12px; border-radius: 12px; background: #fffdf7; animation: boot-talk 1.1s ease-in-out infinite; }
+      .boot-dots i:nth-child(1) { animation-delay: -.9s; } .boot-dots i:nth-child(2) { animation-delay: -.3s; animation-duration: .9s; }
+      .boot-dots i:nth-child(3) { animation-delay: -.6s; animation-duration: 1.25s; } .boot-dots i:nth-child(4) { animation-delay: 0s; background: #f2a79e; }
+      .boot-dots i:nth-child(5) { animation-delay: -.45s; animation-duration: .95s; } .boot-dots i:nth-child(6) { animation-delay: -.75s; animation-duration: 1.3s; }
+      .boot-dots i:nth-child(7) { animation-delay: -.15s; }
+      @keyframes boot-talk { 0%, 100% { height: 12px; opacity: .55; } 20% { height: 46px; opacity: 1; } 45% { height: 20px; } 65% { height: 64px; opacity: 1; } 85% { height: 16px; } }
+      .boot-word { margin: 0; font-size: 1.6rem; letter-spacing: .02em; opacity: .95; }
+      .boot-word span { font-style: italic; }
+      .boot-sub { margin: -10px 0 0; font-size: .8rem; letter-spacing: .3em; text-transform: uppercase; opacity: .6; }
+      @media (prefers-reduced-motion: reduce) { .boot-dots i { animation: none; height: 24px; } }
+    </style>
+    <script>
+      (function () {
+        try {
+          if (location.pathname === '/' && !sessionStorage.getItem('awaazBoot')) {
+            document.documentElement.className += ' boot-on';
+            window.__bootAt = Date.now();
+            // Never stuck: hide after 6 s even if the app fails to start.
+            setTimeout(function () { var b = document.getElementById('boot'); if (b) b.className = 'is-gone'; }, 6000);
+          }
+        } catch (e) { /* storage blocked: no loader */ }
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
