@@ -19,7 +19,7 @@ import Receipt from '../ui/Receipt.jsx';
 import { teacherCommand, newTestCommand, classPageCommand, testPageCommand, splitCommands, TEACHER_VOICE_HELP } from '../lib/voiceNav.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen, startWake, micAllowed } from '../student/voice.js';
-import { Masthead, TabBar, MicButton, VoiceDock, PageHead, Empty, Stat, StatusBar, useOnline, useAiStatus } from '../ui/Shell.jsx';
+import { BrandMark, VoiceDock, PageHead, Empty, Stat, StatusBar, useOnline, useAiStatus } from '../ui/Shell.jsx';
 import { toast, confirmDialog } from '../ui/feedback.jsx';
 import { SignIn, Onboard, Profile } from './pages/Account.jsx';
 import ClassPage from './pages/ClassPage.jsx';
@@ -27,6 +27,7 @@ import NewTest from './pages/NewTest.jsx';
 import TestPage from './pages/TestPage.jsx';
 import './teacher.css';
 import './pages/pages.css';
+import { TeacherFrame, Overview, OverviewSkeleton, Icon, todoList } from './Frame.jsx';
 
 const LANGS = [
   ['en-IN', 'English'],
@@ -59,7 +60,9 @@ const tabOf = (route) => {
   if (/^\/(tests|new|test\/)/.test(route)) return 'tests';
   if (/^\/results/.test(route)) return 'results';
   if (/^\/analytics/.test(route)) return 'analytics';
-  return 'classes';
+  if (/^\/(classes|class\/)/.test(route)) return 'classes';
+  if (route === '/profile') return 'profile';
+  return 'overview';
 };
 
 /** One line per published test, for "how did the class do". */
@@ -424,27 +427,36 @@ export default function TeacherApp() {
 
   if (!store || session === undefined || !me) {
     return (
-      <div className="ui-page t-app">
-        {ribbon}
-        <Masthead area="teacher" />
-        <main className="ui-main ui-main-short">
-          {!store || session === undefined ? <p className="muted">Loading…</p>
-            : !session ? <SignIn store={store} onDone={() => refresh()} />
-              : <Onboard store={store} onDone={() => refresh()} />}
+      <div className="auth">
+        <aside className="auth-side" aria-label="About Awaaz Pariksha">
+          <a className="auth-brand" href="/"><BrandMark size={34} /><span>Awaaz Pariksha</span></a>
+          <div className="auth-pitch">
+            <p className="auth-k">For teachers, schools and NGOs</p>
+            <h2>The exam room, by voice.</h2>
+            <ul>
+              <li><Icon name="spark" size={18} /> Draft a paper from your chapters in minutes</li>
+              <li><Icon name="seal" size={18} /> Students answer by voice; every answer is sealed</li>
+              <li><Icon name="check" size={18} /> AI suggests marks with proof. You decide every one</li>
+              <li><Icon name="analytics" size={18} /> See what to teach again, and who needs help</li>
+            </ul>
+          </div>
+          <p className="auth-foot"><a href="/privacy">Privacy</a> · <a href="/student">Student app</a> · <a href="/">Website</a></p>
+        </aside>
+        <main className="auth-main" id="main">
+          {ribbon}
+          <div className="auth-in">
+            {!store || session === undefined ? <div className="tf-skel" style={{ height: 380, width: '100%' }} aria-label="Loading" />
+              : !session ? <SignIn store={store} onDone={() => refresh()} />
+                : <Onboard store={store} onDone={() => refresh()} />}
+          </div>
         </main>
       </div>
     );
   }
 
   const tab = tabOf(route);
-  const published = data.tests.filter((t) => t.status === 'published').length;
-  const submitted = data.attempts.filter((a) => a.submitted_at).length;
-  const tabs = [
-    { id: 'classes', label: 'Classes', href: '/teacher/classes', hint: data.loaded ? data.classes.length : null },
-    { id: 'tests', label: 'Tests', href: '/teacher/tests', hint: data.loaded ? data.tests.length : null },
-    { id: 'results', label: 'Results', href: '/teacher/results', hint: data.loaded && submitted ? submitted : null },
-    { id: 'analytics', label: 'Analytics', href: '/teacher/analytics' },
-  ];
+  const todo = data.loaded ? todoList(data, settledRows) : [];
+  const toMark = todo.filter((x) => x.key[0] === 'u' || x.key[0] === 'c').length;
 
   let page;
   const m = route.match(/^\/(class|test|results)\/([\w-]+)$/);
@@ -458,22 +470,22 @@ export default function TeacherApp() {
   else if (tab === 'tests') page = <TestsTab data={data} />;
   else if (tab === 'results') page = <ResultsTab data={data} />;
   else if (tab === 'analytics') page = <AnalyticsTab data={data} />;
-  else page = <ClassesTab store={store} data={data} say={say} reload={reload} />;
+  else if (tab === 'classes') page = <ClassesTab store={store} data={data} say={say} reload={reload} />;
+  else page = data.loaded ? <Overview me={me} data={data} todo={todo} settled={settledRows} /> : <OverviewSkeleton />;
 
   return (
-    <div className="ui-page t-app">
-      {ribbon}
-      <Masthead area="teacher">
-        <a className="ui-profile" href="/teacher/profile" aria-label={`Profile: ${me.teacher.name}, ${me.school?.name || ''}`}>
-          <span className="ui-avatar" aria-hidden="true">{me.teacher.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
-          <span className="ui-profile-text"><span>{me.teacher.name}</span><small>{me.school?.name}</small></span>
-        </a>
-      </Masthead>
-      <TabBar tabs={tabs} current={tab} label="Teacher" aside={<MicButton state={voice} onClick={onMic} />} />
-      <main className="ui-main">
-        <RejoinRequests store={store} data={data} say={say} reload={reload} />
-        {page}
-      </main>
+    <TeacherFrame
+      me={me}
+      demo={demo}
+      tab={tab}
+      route={route}
+      data={data}
+      todoCount={toMark}
+      voice={voice}
+      onMic={onMic}
+      onSignOut={signOut}
+      onLeaveDemo={() => { leaveDemo(); window.location.reload(); }}
+      footer={(
       <StatusBar
         items={[
           !online ? { label: 'Offline: changes cannot be saved until the connection returns', tone: 'warn' }
@@ -483,6 +495,10 @@ export default function TeacherApp() {
           canListen() ? { label: 'Voice commands ready', tone: 'good' } : { label: 'Voice needs Google Chrome; everything also works by click', tone: 'warn' },
         ]}
       />
+      )}
+    >
+      <RejoinRequests store={store} data={data} say={say} reload={reload} />
+      <div className="tf-page" key={route}>{page}</div>
       <VoiceDock
         state={voice}
         said={dock.said}
@@ -491,7 +507,7 @@ export default function TeacherApp() {
         onMic={onMic}
         onClose={voice === 'off' ? () => setDock({ said: '', heard: '' }) : undefined}
       />
-    </div>
+    </TeacherFrame>
   );
 }
 
@@ -539,69 +555,93 @@ function RejoinRequests({ store, data, say, reload }) {
 
 // ───────────────────────────── Classes tab ─────────────────────────────
 
+const initialsOf = (name = '') => name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
 function ClassesTab({ store, data, say, reload }) {
   const [name, setName] = useState('');
   const [section, setSection] = useState('');
-  const { classes, counts, loaded } = data;
-  if (!loaded) return <p className="muted">Loading…</p>;
+  const [q, setQ] = useState('');
+  const addRef = useRef(null);
+  const { classes, counts, loaded, tests, attempts } = data;
+  useEffect(() => {
+    if (loaded && window.location.hash === '#add') addRef.current?.focus();
+  }, [loaded]);
+  if (!loaded) return <div className="tl-cards">{[0, 1, 2].map((i) => <div key={i} className="tf-skel" style={{ height: 168 }} />)}</div>;
+  const shown = classes.filter((c) => className(c).toLowerCase().includes(q.trim().toLowerCase()));
+  const totalStudents = Object.values(counts).reduce((a, b) => a + (b || 0), 0);
   return (
     <>
-      <PageHead title="Classes" sub="Each class has a list of students. Students join a test by saying their name, which is matched to this list." />
-      <div className="ui-grid-2">
-        <section className="ui-sheet" aria-label="Your classes">
-          {classes.length ? (
-            <ul className="ui-rows">
-              {classes.map((c) => (
-                <li key={c.id}>
-                  <a className="ui-row" href={`/teacher/class/${c.id}`}>
-                    <span className="t-avatar" aria-hidden="true">{(c.name.match(/\d+/) || [c.name[0]])[0]}{c.section}</span>
-                    <span className="ui-row-main">
-                      <span className="ui-row-title">{className(c)}</span>
-                      <span className="ui-row-sub">{counts[c.id] ?? '…'} students</span>
-                    </span>
-                    <span className="ui-row-end"><span className="ui-chev" aria-hidden="true">›</span></span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Empty
-              title="No classes yet"
-              action={
-                <button type="button" className="btn" onClick={async () => { try { const r = await seedDemo(store); say(`Demo class and backup test added. Test code ${r.code}.`); reload(); } catch (e) { say(e.message); } }}>
-                  Add the demo class and backup test
-                </button>
-              }
-            >
-              Add a class on the right, then paste its list of students.
-            </Empty>
-          )}
-        </section>
-        <section className="ui-sheet" aria-labelledby="add-class-h">
-          <h2 id="add-class-h">Add a class</h2>
-          <form
-            className="t-form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              try {
-                const c = await store.createClass({ name, section });
-                setName('');
-                setSection('');
-                say(`Added ${className(c)}.`);
-                go(`/class/${c.id}`);
-              } catch (err) {
-                say(err.message);
-              }
-            }}
-          >
-            <div className="t-row">
-              <label className="field grow"><span>Class</span><input required placeholder="Class 8" value={name} onChange={(e) => setName(e.target.value)} /></label>
-              <label className="field"><span>Section</span><input placeholder="B" value={section} onChange={(e) => setSection(e.target.value)} size={4} /></label>
-            </div>
-            <button className="btn primary">Add class</button>
-          </form>
-        </section>
+      <div className="tl-head">
+        <div>
+          <h1>Classes</h1>
+          <p>{classes.length ? `${classes.length} ${classes.length === 1 ? 'class' : 'classes'} · ${totalStudents} students. ` : ''}Students join a test by saying their name or roll number, which is matched to their class list.</p>
+        </div>
+        {classes.length > 4 && (
+          <label className="tl-find"><Icon name="search" size={18} /><span className="sr-only">Find a class</span><input type="search" placeholder="Find a class" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        )}
       </div>
+      <ul className="tl-cards" style={{ listStyle: 'none', margin: 0, padding: 0 }} aria-label="Your classes">
+        {shown.map((c) => {
+          const kids = data.students[c.id] || [];
+          const live = tests.filter((t) => t.class_id === c.id && t.status === 'published').length;
+          const sub = attempts.filter((a) => a.submitted_at && tests.some((t) => t.id === a.test_id && t.class_id === c.id)).length;
+          return (
+            <li key={c.id} style={{ display: 'grid' }}>
+              <a className="tl-card" href={`/teacher/class/${c.id}`}>
+                <span className="tl-card-top">
+                  <span className="tl-mono" aria-hidden="true">{(c.name.match(/\d+/) || [c.name[0]])[0]}{c.section}</span>
+                  <span>
+                    <span className="tl-card-title" style={{ display: 'block' }}>{className(c)}</span>
+                    <span className="tl-card-sub">{counts[c.id] ?? 0} students</span>
+                  </span>
+                </span>
+                <span className="tl-card-foot">
+                  <span className="tl-faces" aria-hidden="true">{kids.slice(0, 4).map((k) => <span key={k.id}>{initialsOf(k.name)}</span>)}</span>
+                  <span><strong>{live}</strong> live {live === 1 ? 'test' : 'tests'} · <strong>{sub}</strong> submitted</span>
+                </span>
+              </a>
+            </li>
+          );
+        })}
+        <li style={{ display: 'grid' }}>
+          <section className="tl-card is-add" aria-labelledby="add-class-h">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  const c = await store.createClass({ name, section });
+                  setName('');
+                  setSection('');
+                  say(`Added ${className(c)}.`);
+                  go(`/class/${c.id}`);
+                } catch (err) {
+                  say(err.message);
+                }
+              }}
+            >
+              <h2 id="add-class-h">Add a class</h2>
+              <div className="t-row" style={{ flexWrap: 'nowrap' }}>
+                <label className="field grow" style={{ flex: '1 1 auto' }}><span className="sr-only">Class</span><input ref={addRef} required placeholder="Class, e.g. Class 8" aria-label="Class" value={name} onChange={(e) => setName(e.target.value)} /></label>
+                <label className="field" style={{ width: 84 }}><span className="sr-only">Section</span><input placeholder="Section" aria-label="Section" value={section} onChange={(e) => setSection(e.target.value)} /></label>
+              </div>
+              <button className="btn primary sm"><Icon name="plus" size={16} /> Add class</button>
+            </form>
+          </section>
+        </li>
+      </ul>
+      {!classes.length && (
+        <Empty
+          title="No classes yet"
+          action={
+            <button type="button" className="btn" onClick={async () => { try { const r = await seedDemo(store); say(`Demo class and backup test added. Test code ${r.code}.`); reload(); } catch (e) { say(e.message); } }}>
+              Add the demo class and backup test
+            </button>
+          }
+        >
+          Add your first class above, then paste or upload its list of students. Or start with a ready demo class.
+        </Empty>
+      )}
+      {classes.length > 0 && !shown.length && <p className="tf-muted">No class matches “{q}”.</p>}
     </>
   );
 }
@@ -610,46 +650,63 @@ function ClassesTab({ store, data, say, reload }) {
 
 function TestsTab({ data }) {
   const { tests, classes, attempts, loaded } = data;
+  const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
   const byId = useMemo(() => Object.fromEntries(classes.map((c) => [c.id, c])), [classes]);
-  if (!loaded) return <p className="muted">Loading…</p>;
+  if (!loaded) return <div className="tf-skel" style={{ height: 320 }} />;
+  const n = { all: tests.length, published: tests.filter((t) => t.status === 'published').length };
+  n.draft = n.all - n.published;
+  const words = q.trim().toLowerCase();
+  const shown = tests
+    .filter((t) => filter === 'all' || (filter === 'published' ? t.status === 'published' : t.status !== 'published'))
+    .filter((t) => !words || `${t.title} ${t.subject} ${className(byId[t.class_id])} ${t.code || ''}`.toLowerCase().includes(words));
   return (
     <>
-      <PageHead
-        title="Tests"
-        sub="The AI drafts a paper from your chapters. You check every question, then publish it with a code."
-        actions={<a className="btn primary" href="/teacher/new">New test</a>}
-      />
-      <section className="ui-sheet" aria-label="Your tests">
-        {tests.length ? (
-          <ul className="ui-rows">
-            {tests.map((t) => {
-              const done = attempts.filter((a) => a.test_id === t.id && a.submitted_at).length;
-              return (
-                <li key={t.id}>
-                  <a className="ui-row" href={`/teacher/test/${t.id}`}>
-                    <span className="ui-row-main">
-                      <span className="ui-row-title">{t.title || 'Untitled test'}</span>
-                      <span className="ui-row-sub">
-                        {[className(byId[t.class_id]), t.subject, `${(t.questions || []).length} questions`, t.duration_min ? `${t.duration_min} min` : null].filter(Boolean).join(' · ')}
-                      </span>
-                    </span>
-                    <span className="ui-row-end">
-                      {t.status === 'published' && <span className="t-code-tag">Code <strong className="ui-code">{spacedCode(t.code)}</strong></span>}
-                      {done > 0 && <span>{done} submitted</span>}
-                      <span className={`ui-pill ${t.status === 'published' ? 'good' : 'warn'}`}>{t.status === 'published' ? 'Published' : 'Draft'}</span>
-                      <span className="ui-chev" aria-hidden="true">›</span>
-                    </span>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <Empty title="No tests yet" action={<a className="btn primary" href="/teacher/new">Create the first test</a>}>
-            Ask the AI to draft one, upload a PDF, or type the questions.
-          </Empty>
-        )}
-      </section>
+      <div className="tl-head">
+        <div>
+          <h1>Tests</h1>
+          <p>The AI drafts a paper from your chapters, or you upload or type one. You check every question, then publish it with a 6-digit code.</p>
+        </div>
+        <div className="tl-actions"><a className="btn primary" href="/teacher/new"><Icon name="plus" size={18} /> New test</a></div>
+      </div>
+      {tests.length ? (
+        <>
+          <div className="tl-bar">
+            <div className="tl-filter" role="group" aria-label="Show">
+              {[['all', 'All'], ['published', 'Published'], ['draft', 'Drafts']].map(([k, l]) => (
+                <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}<span>{n[k]}</span></button>
+              ))}
+            </div>
+            <label className="tl-find"><Icon name="search" size={18} /><span className="sr-only">Find a test</span><input type="search" placeholder="Find by title, class or code" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+          </div>
+          <div className="tl-table-card">
+            <table className="tl-table">
+              <thead><tr><th>Test</th><th>Class</th><th>Questions</th><th>Status</th><th>Code</th><th>Submitted</th></tr></thead>
+              <tbody>
+                {shown.map((t) => {
+                  const done = attempts.filter((a) => a.test_id === t.id && a.submitted_at).length;
+                  const marks = (t.questions || []).reduce((a, x) => a + (Number(x.marks) || 0), 0);
+                  return (
+                    <tr key={t.id}>
+                      <td className="tl-title"><a href={`/teacher/test/${t.id}`}>{t.title || 'Untitled test'}</a><small>{[t.subject, t.duration_min ? `${t.duration_min} min` : null].filter(Boolean).join(' · ') || '—'}</small></td>
+                      <td data-label="Class">{className(byId[t.class_id])}</td>
+                      <td data-label="Questions" className="tl-num">{(t.questions || []).length} · {marks} marks</td>
+                      <td data-label="Status"><span className={`tl-status ${t.status === 'published' ? 'is-live' : 'is-draft'}`}>{t.status === 'published' ? 'Published' : 'Draft'}</span></td>
+                      <td data-label="Code" className="tl-num ui-code">{t.status === 'published' ? spacedCode(t.code) : '—'}</td>
+                      <td data-label="Submitted" className="tl-num">{done || '—'}</td>
+                    </tr>
+                  );
+                })}
+                {!shown.length && <tr className="tl-empty-row"><td colSpan={6}>No test matches.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        <Empty title="No tests yet" action={<a className="btn primary" href="/teacher/new">Create the first test</a>}>
+          Ask the AI to draft one from your chapters, upload a PDF, or type the questions.
+        </Empty>
+      )}
     </>
   );
 }
@@ -657,42 +714,48 @@ function TestsTab({ data }) {
 // ───────────────────────────── Results tab ─────────────────────────────
 
 function ResultsTab({ data }) {
-  const { tests, classes, attempts, counts, loaded } = data;
-  if (!loaded) return <p className="muted">Loading…</p>;
+  const { tests, classes, attempts, counts, marks, loaded } = data;
+  if (!loaded) return <div className="tf-skel" style={{ height: 320 }} />;
   const shown = tests.filter((t) => t.status === 'published' || attempts.some((a) => a.test_id === t.id));
   return (
     <>
-      <PageHead title="Results" sub="Who has joined and submitted each test. Every submission is sealed: the seal code proves the answers were not changed afterwards." actions={<span className="ui-pill live">Live</span>} />
-      <section className="ui-sheet" aria-label="Tests with results">
-        {shown.length ? (
-          <ul className="ui-rows">
-            {shown.map((t) => {
-              const mine = attempts.filter((a) => a.test_id === t.id);
-              const done = mine.filter((a) => a.submitted_at).length;
-              const size = counts[t.class_id] || 0;
-              const pct = size ? Math.round((done / size) * 100) : 0;
-              const cls = classes.find((c) => c.id === t.class_id);
-              return (
-                <li key={t.id}>
-                  <a className="ui-row" href={`/teacher/results/${t.id}`}>
-                    <span className="ui-row-main">
-                      <span className="ui-row-title">{t.title}</span>
-                      <span className="ui-row-sub">{className(cls)} · code {spacedCode(t.code)}</span>
-                    </span>
-                    <span className="ui-row-end t-progress">
-                      <span className="ui-bar good" style={{ width: 120 }}><span style={{ width: `${pct}%` }} /></span>
-                      <span><strong>{done}</strong> of {size} submitted</span>
-                      <span className="ui-chev" aria-hidden="true">›</span>
-                    </span>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <Empty title="No results yet">Publish a test and share its code. Results appear here as students join and submit.</Empty>
-        )}
-      </section>
+      <div className="tl-head">
+        <div>
+          <h1>Results</h1>
+          <p>Who has joined and submitted each test, and what is left to mark. Every submission is sealed: its code proves the answers were not changed afterwards.</p>
+        </div>
+        <span className="ui-pill live">Live</span>
+      </div>
+      {shown.length ? (
+        <div className="tl-table-card">
+          <table className="tl-table">
+            <thead><tr><th>Test</th><th>Submitted</th><th>Writing</th><th>Marking</th><th>Results</th></tr></thead>
+            <tbody>
+              {shown.map((t) => {
+                const mine = attempts.filter((a) => a.test_id === t.id);
+                const subs = mine.filter((a) => a.submitted_at);
+                const size = counts[t.class_id] || 0;
+                const pct = size ? Math.min(100, Math.round((subs.length / size) * 100)) : 0;
+                const cls = classes.find((c) => c.id === t.class_id);
+                const qn = (t.questions || []).length;
+                const settled = subs.filter((a) => settledRows(marks.filter((m) => m.attempt_id === a.id), qn)).length;
+                const left = subs.length - settled;
+                return (
+                  <tr key={t.id}>
+                    <td className="tl-title"><a href={`/teacher/results/${t.id}`}>{t.title}</a><small>{className(cls)} · code {spacedCode(t.code)}</small></td>
+                    <td data-label="Submitted"><span className="tl-mini"><span className="ov-t-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span><span className="tl-num"><strong>{subs.length}</strong>/{size}</span></span></td>
+                    <td data-label="Writing" className="tl-num">{mine.length - subs.length ? <span className="tl-status is-writing">{mine.length - subs.length}</span> : '—'}</td>
+                    <td data-label="Marking">{!subs.length ? <span className="muted">—</span> : left ? <span className="tl-status is-draft">{left} to mark</span> : <span className="tl-status is-live">All marked</span>}</td>
+                    <td data-label="Results">{t.results_published_at ? <span className="tl-status is-live">Published</span> : <span className="muted">Not published</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty title="No results yet" action={<a className="btn" href="/teacher/tests">Go to tests</a>}>Publish a test and share its code. Results appear here as students join and submit.</Empty>
+      )}
     </>
   );
 }

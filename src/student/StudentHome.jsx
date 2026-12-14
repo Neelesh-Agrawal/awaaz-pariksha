@@ -15,6 +15,7 @@ import { toast } from '../ui/feedback.jsx';
 import { navigate, currentPath, onNavigate } from '../lib/nav.js';
 import { Masthead, TabBar, MicButton, Empty, StatusBar, useOnline } from '../ui/Shell.jsx';
 import Receipt from '../ui/Receipt.jsx';
+import { Mic } from '../components/Icons.jsx';
 import './student.css';
 
 const LANG_KEY = 'awaazPariksha.homeLang';
@@ -550,7 +551,7 @@ export default function StudentHome() {
       <main className="ui-main s-main" id="main">
         {!started && (
           <button type="button" className="s-startbar" autoFocus onClick={(e) => { e.stopPropagation(); startVoice(); }}>
-            <span className="s-startbar-dot" aria-hidden="true" />
+            <span className="s-startbar-dot" aria-hidden="true"><Mic size={26} /></span>
             <span>
               <strong>Press any key or tap anywhere to start</strong>
               <span lang="hi">शुरू करने के लिए कोई भी बटन दबाइए या स्क्रीन छुइए</span>
@@ -630,6 +631,22 @@ export default function StudentHome() {
               </div>
             )}
           </section>
+        )}
+        {tab === 'test' && step === 'code' && (
+          <ul className="s-ready" aria-label="Before you start">
+            <li>
+              <span className="s-ready-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M12 8.8h8M9.2 13.6 5.2 6.7M14.8 13.6 10.8 20.5" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg></span>
+              <span><strong>Google Chrome</strong><span>Voice works best in Chrome on a laptop or desktop.</span></span>
+            </li>
+            <li>
+              <span className="s-ready-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v5H5a1 1 0 0 1-1-1zM20 14h-3v5h2a1 1 0 0 0 1-1z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg></span>
+              <span><strong>A headset with a mic</strong><span>It keeps other voices out of your answer.</span></span>
+            </li>
+            <li>
+              <span className="s-ready-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.2-3 7.5-7 9.5-4-2-7-5.3-7-9.5V6z M9 12l2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" /></svg></span>
+              <span><strong>Your answers are safe</strong><span>Saved as you speak. A reload brings them back.</span></span>
+            </li>
+          </ul>
         )}
 
         {tab === 'practice' && (

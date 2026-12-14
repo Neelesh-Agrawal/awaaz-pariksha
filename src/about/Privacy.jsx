@@ -1,7 +1,7 @@
 // Privacy policy, in plain words. Everything here matches what the code does today.
 import React, { useEffect } from 'react';
 import { Masthead } from '../ui/Shell.jsx';
-import './landing.css';
+import './privacy.css';
 
 const SECTIONS = [
   ['Who this is for', [

@@ -8,10 +8,15 @@ import '@fontsource/noto-sans-tamil/400.css';
 import '@fontsource/noto-sans-tamil/700.css';
 import '@fontsource/mukta/400.css';
 import '@fontsource/mukta/500.css';
+import '@fontsource/mukta/600.css';
 import '@fontsource/mukta/700.css';
+import '@fontsource/mukta/800.css';
 import '@fontsource/tiro-devanagari-hindi/400.css';
 import '@fontsource/tiro-devanagari-hindi/400-italic.css';
 import './App.css';
+import './ui/shell.css';
+import './ui/feedback.css';
+import './ui/theme.css';
 
 // One page, four areas, each loaded only when needed (see src/lib/nav.js for the addresses):
 //   /            the website          /student…   student home: Take test, Practice, My results

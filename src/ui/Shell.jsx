@@ -4,7 +4,7 @@
 // the voice dock adds speech on top, never instead.
 import React from 'react';
 import { Mic } from '../components/Icons.jsx';
-import './shell.css';
+// shell.css is loaded in main.jsx, before ui/theme.css
 
 export function BrandMark({ size = 30 }) {
   return (

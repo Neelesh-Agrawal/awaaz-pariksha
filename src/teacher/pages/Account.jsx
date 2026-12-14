@@ -102,7 +102,7 @@ export function Onboard({ store, onDone }) {
     e.preventDefault();
     const errs = {};
     if (!name.trim()) errs.name = 'Enter your name, as students and parents know you.';
-    if (!school.trim()) errs.school = 'Enter your school’s name.';
+    if (!school.trim()) errs.school = 'Enter your school or organisation’s name.';
     if (!agree) errs.agree = 'Please read and accept the privacy policy to continue.';
     setErrors(errs);
     if (Object.keys(errs).length) {
@@ -129,7 +129,7 @@ export function Onboard({ store, onDone }) {
           <Field label="Your name" id="o-name" error={errors.name}>
             <input id="o-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" aria-invalid={!!errors.name} aria-describedby={described('o-name', null, errors.name)} />
           </Field>
-          <Field label="School name" id="o-school" hint="Your classes, tests and results belong to your school, so another teacher there can join later. Students never see this." error={errors.school}>
+          <Field label="School or organisation" id="o-school" hint="Your classes, tests and results belong to your school or organisation, so another teacher there can join later. Students never see this." error={errors.school}>
             <input id="o-school" value={school} onChange={(e) => setSchool(e.target.value)} autoComplete="organization" aria-invalid={!!errors.school} aria-describedby={described('o-school', true, errors.school)} />
           </Field>
           <div className={`f-check${errors.agree ? ' has-error' : ''}`}>

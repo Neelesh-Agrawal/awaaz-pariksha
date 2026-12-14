@@ -208,3 +208,57 @@
 .s-receipt-row summary { cursor: pointer; font-size: .9rem; color: var(--ink-2); font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
 .s-seal { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--green); color: #fff; font-size: .75rem; }
 @media (max-width: 560px) { .s-report .s-res-head { grid-template-columns: auto minmax(0, 1fr); } .s-res-score { grid-column: 1 / -1; text-align: left; } }
+
+/* ── v6 (Dec 2026 design system): calm, clear, high contrast; the start is unmissable ── */
+.s-page { --serif: var(--sans); background: var(--bg); }
+.s-page h1, .s-page h2, .s-page h3, .s-title, .s-res-title, .s-faq-intro h2 { font-weight: 700 !important; letter-spacing: -.02em; }
+.s-main { max-width: 940px; padding-top: 32px; }
+.s-layout { max-width: 940px; }
+.s-main > .s-startbar, .s-main > .s-voice { max-width: 940px; }
+
+/* the start: one big, friendly target */
+.s-startbar { position: relative; overflow: hidden; gap: 18px; padding: 22px 26px; border-radius: 20px; border: 0; color: #fff; cursor: pointer;
+  background: radial-gradient(120% 160% at 100% 0%, #3a51b8 0%, transparent 55%), linear-gradient(135deg, var(--brand-2), var(--brand)); box-shadow: 0 20px 40px -24px rgba(28, 42, 92, .8); transition: transform .15s var(--ease), box-shadow .2s; }
+.s-startbar:hover { background: radial-gradient(120% 160% at 100% 0%, #4560d0 0%, transparent 55%), linear-gradient(135deg, #33489a, var(--brand)); transform: translateY(-1px); box-shadow: 0 26px 46px -24px rgba(28, 42, 92, .85); }
+.s-startbar strong { font-size: clamp(1.2rem, 2.4vw, 1.45rem); letter-spacing: -.01em; }
+.s-startbar span span { color: rgba(255, 255, 255, .78); font-size: 1.02rem; margin-top: 2px; }
+.s-startbar-dot { width: 56px; height: 56px; border-radius: 50%; background: #fff; box-shadow: none; position: relative; display: grid; place-items: center; }
+.s-startbar-dot { color: var(--brand); }
+.s-startbar-dot::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .55); animation: s-ring 2s ease-out infinite; }
+@keyframes s-ring { from { transform: scale(.9); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+.s-startbar:focus-visible { outline: 4px solid var(--focus); outline-offset: 3px; }
+
+/* what the app says */
+.s-voice { border-radius: 18px; border: 1px solid var(--line); border-left-width: 6px; box-shadow: var(--shadow-1); padding: 18px 22px; }
+
+/* the task card */
+.s-card { border-radius: 22px; border-color: var(--line); box-shadow: var(--shadow-2); padding: clamp(24px, 4vw, 40px) clamp(24px, 4vw, 40px) clamp(24px, 4vw, 40px) clamp(40px, 5.5vw, 64px); gap: 20px; }
+.s-card::before { opacity: .45; }
+.s-title { font-size: clamp(1.7rem, 3.6vw, 2.3rem) !important; line-height: 1.12; }
+.s-steps li { font-weight: 600; font-size: .9rem; background: var(--paper); }
+.s-steps li.is-now { background: var(--brand-tint); }
+.s-inline input { border-width: 1.5px; border-radius: 14px; min-height: 62px; }
+.s-code-input { max-width: 300px; letter-spacing: .3em; }
+.s-cand, .s-paper { border-width: 1.5px; border-radius: 16px; min-height: 70px; transition: border-color .15s, background .15s, transform .15s var(--ease), box-shadow .2s; }
+.s-cand:hover:not(:disabled), .s-paper:hover { transform: translateY(-1px); box-shadow: var(--shadow-2); }
+.s-paper-n { background: linear-gradient(135deg, var(--brand-3), var(--brand)); }
+.s-resume { border-radius: 14px; background: var(--saffron-tint); border-color: color-mix(in srgb, var(--saffron) 35%, transparent); }
+
+/* before you start */
+.s-ready { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.s-ready li { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); }
+.s-ready-ico { flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-tint); color: var(--brand-3); }
+.s-ready strong { display: block; font-size: .98rem; }
+.s-ready span span { display: block; color: var(--ink-3); font-size: .88rem; line-height: 1.4; }
+@media (max-width: 720px) { .s-ready { grid-template-columns: 1fr; } }
+
+/* help */
+.s-faq { border-radius: 22px; background: var(--paper); border-color: var(--line); box-shadow: var(--shadow-1); }
+.s-faq-kicker { color: var(--brand-3) !important; letter-spacing: .14em; }
+.s-faq-n { font-weight: 600; }
+
+/* results */
+.s-report { border-radius: 20px !important; box-shadow: var(--shadow-2) !important; }
+.s-res-score strong { font-weight: 800 !important; letter-spacing: -.03em; }
+
+@media (prefers-reduced-motion: reduce) { .s-startbar-dot::after { animation: none; } .s-startbar, .s-cand, .s-paper { transition: none; } }

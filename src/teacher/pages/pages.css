@@ -1,17 +1,6 @@
 /* Teacher pages. Fewer boxes: whitespace, rules and one accent do the grouping.
    Errors sit under their field, in red, with an icon; nothing important is colour-only. */
 
-/* sticky header: masthead + tabs move together */
-.ui-page > .ui-mast { position: sticky; top: 0; z-index: 30; }
-.ui-page > .ui-mast + .ui-tabs { top: 56px; }
-@media (max-width: 600px) { .ui-page > .ui-mast { position: static; } .ui-page > .ui-mast + .ui-tabs { top: 0; } }
-
-.ui-profile { display: inline-flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; padding: 4px 10px 4px 4px; border-radius: 999px; }
-.ui-profile:hover { background: rgba(255, 255, 255, .1); }
-.ui-avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--brand); font-weight: 700; font-size: .85rem; }
-.ui-profile-text { display: grid; line-height: 1.15; font-size: .9rem; font-weight: 500; }
-.ui-profile-text small { opacity: .75; font-size: .78rem; }
-@media (max-width: 700px) { .ui-profile-text { display: none; } }
 
 /* ── fields ── */
 .f-field { display: grid; gap: 6px; }
