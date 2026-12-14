@@ -1,5 +1,5 @@
-// The teacher dashboard's frame: a sidebar (school, sections, account), a top bar (where you are,
-// search, voice, New test), a search palette (Ctrl+K), a help panel, and the Overview page.
+// The teacher dashboard's frame: a sidebar (school, sections, account; folds to icons), a top bar
+// (where you are, search, voice), a search palette (Ctrl+K), a help panel, and the Overview page.
 // Everything is a link or a button first; voice and shortcuts sit on top, never instead.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { navigate } from '../lib/nav.js';
@@ -28,6 +28,9 @@ const ICONS = {
   clock: <><circle {...P} cx="12" cy="12" r="8.5" /><path {...P} d="M12 7.5V12l3 2" /></>,
   mic: <><rect {...P} x="9" y="3.5" width="6" height="11" rx="3" /><path {...P} d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" /></>,
   seal: <><path {...P} d="M12 3l7 3v5.5c0 4.2-3 7.5-7 9.5-4-2-7-5.3-7-9.5V6z" /><path {...P} d="M9 12l2 2 4-4" /></>,
+  edit: <><path {...P} d="M4 20h4L19 9l-4-4L4 16z" /><path {...P} d="M13.5 6.5l4 4" /></>,
+  chevron: <path {...P} d="M9 6l6 6-6 6" />,
+  panel: <><rect {...P} x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path {...P} d="M9 4.5v15" /></>,
   spark: <path {...P} d="M12 3.5l1.8 5 5 1.8-5 1.8-1.8 5-1.8-5-5-1.8 5-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />,
 };
 export function Icon({ name, size = 20 }) {
@@ -94,6 +97,9 @@ export function TeacherFrame({ me, demo, tab, route, data, todoCount, voice, onM
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
+  // Folded sidebar (icons only) is remembered in this browser.
+  const [slim, setSlim] = useState(() => { try { return localStorage.getItem('awaazPariksha.sideSlim') === '1'; } catch { return false; } });
+  const toggleSlim = () => setSlim((v) => { try { localStorage.setItem('awaazPariksha.sideSlim', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
   const crumbs = crumbsFor(route, data);
   useEffect(() => setMenu(false), [route]);
   // The phone menu: focus moves into it, Escape closes it.
@@ -126,31 +132,32 @@ export function TeacherFrame({ me, demo, tab, route, data, todoCount, voice, onM
   };
   const school = me.school?.name || 'Your school';
   return (
-    <div className={`tf${menu ? ' is-menu' : ''}`}>
+    <div className={`tf${menu ? ' is-menu' : ''}${slim ? ' is-slim' : ''}`}>
       <a className="tf-skip" href="#tf-main">Skip to content</a>
       <aside className="tf-side" aria-label="Dashboard">
         <div className="tf-side-top">
           <a className="tf-brand" href="/teacher" aria-label="Awaaz Pariksha, teacher overview">
             <BrandMark size={30} />
-            <span>Awaaz Pariksha</span>
+            <span className="tf-label">Awaaz Pariksha</span>
           </a>
+          <button type="button" className="tf-iconbtn tf-only-d tf-fold" aria-label={slim ? 'Expand the sidebar' : 'Collapse the sidebar to icons'} aria-expanded={!slim} title={slim ? 'Expand' : 'Collapse'} onClick={toggleSlim}><Icon name="panel" /></button>
           <button type="button" className="tf-iconbtn tf-only-m" aria-label="Close menu" onClick={() => setMenu(false)}><Icon name="close" /></button>
         </div>
+        <div className="tf-side-scroll">
         <div className="tf-org" title={school}>
           <span className="tf-org-badge" aria-hidden="true">{initials(school)}</span>
-          <span className="tf-org-text">
+          <span className="tf-org-text tf-label">
             <strong>{school}</strong>
             <small>{demo ? 'Demo workspace' : 'School workspace'} · Teacher</small>
           </span>
         </div>
-        <a className="tf-new" href="/teacher/new"><Icon name="plus" size={18} /> New test</a>
         <nav className="tf-nav" aria-label="Sections">
           <ul>
             {NAV.map((n) => (
               <li key={n.id}>
-                <a href={n.href} aria-current={tab === n.id ? 'page' : undefined}>
+                <a href={n.href} aria-current={tab === n.id ? 'page' : undefined} title={slim ? n.label : undefined}>
                   <Icon name={n.icon} />
-                  <span>{n.label}</span>
+                  <span className="tf-label">{n.label}</span>
                   {counts[n.id] != null && <span className={`tf-count${n.id === 'results' ? ' is-due' : ''}`} aria-label={n.id === 'results' ? `${counts[n.id]} to do` : `${counts[n.id]}`}>{counts[n.id]}</span>}
                 </a>
               </li>
@@ -158,24 +165,20 @@ export function TeacherFrame({ me, demo, tab, route, data, todoCount, voice, onM
           </ul>
         </nav>
         <div className="tf-side-sec">
-          <p className="tf-side-k">Shortcuts</p>
+          <p className="tf-side-k tf-label">Other apps</p>
           <ul className="tf-nav tf-nav-sm">
-            <li><button type="button" onClick={() => setPalette(true)}><Icon name="search" /><span>Search</span><kbd>Ctrl K</kbd></button></li>
-            <li><button type="button" onClick={() => onMic()}><Icon name="mic" /><span>{voice === 'off' ? 'Voice commands' : 'Stop voice'}</span><kbd>Alt V</kbd></button></li>
-            <li><button type="button" onClick={() => setHelp(true)}><Icon name="help" /><span>Help</span><kbd>?</kbd></button></li>
+            <li><a href="/student" title={slim ? 'Student app' : undefined}><Icon name="student" /><span className="tf-label">Student app</span></a></li>
+            <li><a href="/" title={slim ? 'Website' : undefined}><Icon name="globe" /><span className="tf-label">Website</span></a></li>
           </ul>
         </div>
-        <div className="tf-side-sec">
-          <p className="tf-side-k">Other apps</p>
-          <ul className="tf-nav tf-nav-sm">
-            <li><a href="/student"><Icon name="student" /><span>Student app</span></a></li>
-            <li><a href="/"><Icon name="globe" /><span>Website</span></a></li>
-          </ul>
         </div>
+        <ul className="tf-nav tf-nav-sm tf-side-help">
+          <li><button type="button" onClick={() => setHelp(true)} title={slim ? 'Help and shortcuts' : undefined}><Icon name="help" /><span className="tf-label">Help and shortcuts</span></button></li>
+        </ul>
         <div className="tf-me">
           <a className="tf-me-link" href="/teacher/profile" aria-current={route === '/profile' ? 'page' : undefined}>
             <span className="tf-avatar" aria-hidden="true">{initials(me.teacher.name)}</span>
-            <span className="tf-me-text"><strong>{me.teacher.name}</strong><small>Profile and settings</small></span>
+            <span className="tf-me-text tf-label"><strong>{me.teacher.name}</strong><small>Profile and settings</small></span>
           </a>
           <button type="button" className="tf-iconbtn" onClick={demo ? onLeaveDemo : onSignOut} aria-label={demo ? 'Leave the demo' : 'Sign out'} title={demo ? 'Leave the demo' : 'Sign out'}><Icon name="out" /></button>
         </div>
@@ -207,7 +210,6 @@ export function TeacherFrame({ me, demo, tab, route, data, todoCount, voice, onM
               <span className="tf-voice-dot"><Icon name="mic" size={16} /></span>
               <span className="tf-voice-label">{voice === 'listening' ? 'Listening' : voice === 'speaking' ? 'Speaking' : voice === 'busy' ? 'Working' : 'Voice'}</span>
             </button>
-            <a className="btn primary sm tf-top-new" href="/teacher/new"><Icon name="plus" size={16} /> <span>New test</span></a>
           </div>
         </header>
         <main className="tf-main" id="tf-main" tabIndex={-1}>{children}</main>
@@ -226,7 +228,7 @@ function useDialog(ref, onClose) {
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); onClose(); }
       if (e.key === 'Tab' && ref.current) {
-        const els = [...ref.current.querySelectorAll('button, input, a[href]')].filter((x) => !x.disabled);
+        const els = [...ref.current.querySelectorAll('button, input, select, textarea, a[href]')].filter((x) => !x.disabled);
         if (!els.length) return;
         if (e.shiftKey && document.activeElement === els[0]) { e.preventDefault(); els[els.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === els[els.length - 1]) { e.preventDefault(); els[0].focus(); }
       }
@@ -237,6 +239,24 @@ function useDialog(ref, onClose) {
       back?.focus?.();
     };
   }, [ref, onClose]);
+}
+
+/** A small pop-up form: title, body, focus kept inside, Escape or the scrim closes it. */
+export function Modal({ title, onClose, children, width = 480 }) {
+  const box = useRef(null);
+  useDialog(box, onClose);
+  useEffect(() => { box.current?.querySelector('input, select, textarea, button:not(.tf-iconbtn)')?.focus(); }, []);
+  return (
+    <div className="tf-modal" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="tf-dlg" role="dialog" aria-modal="true" aria-labelledby="tf-dlg-h" ref={box} style={{ width: `min(${width}px, 100%)` }}>
+        <div className="tf-dlg-head">
+          <h2 id="tf-dlg-h">{title}</h2>
+          <button type="button" className="tf-iconbtn" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
+        </div>
+        <div className="tf-dlg-body">{children}</div>
+      </div>
+    </div>
+  );
 }
 
 function Palette({ data, onClose, onHelp }) {
@@ -383,7 +403,7 @@ export function Overview({ me, data, todo, settled }) {
     const t = tests.find((x) => x.id === a.test_id);
     return (students[t?.class_id] || []).find((s) => s.id === a.student_id)?.name || 'A student';
   };
-  const recent = [...attempts].sort((a, b) => Date.parse(b.submitted_at || b.started_at || 0) - Date.parse(a.submitted_at || a.started_at || 0)).slice(0, 6);
+  const recent = [...attempts].sort((a, b) => Date.parse(b.submitted_at || b.started_at || 0) - Date.parse(a.submitted_at || a.started_at || 0)).slice(0, 5);
   const steps = [
     { done: classes.length > 0, label: 'Add a class', href: '/teacher/classes' },
     { done: totalStudents > 0, label: 'Add its students', href: classes[0] ? `/teacher/class/${classes[0].id}` : '/teacher/classes' },
@@ -418,6 +438,37 @@ export function Overview({ me, data, todo, settled }) {
         <Kpi icon="check" label="To mark" value={toMark} sub={toMark ? 'tests need your marks' : 'all caught up'} href="/teacher/results" tone={toMark ? 'warn' : 'good'} />
       </section>
 
+      <section className="ov-card ov-live-card" aria-labelledby="ov-live">
+        <div className="ov-card-head"><h2 id="ov-live">Live tests</h2><a href="/teacher/tests" className="ov-more">All tests <Icon name="arrow" size={16} /></a></div>
+        {live.length ? (
+          <ul className="ov-tests">
+            {live.slice(0, 8).map((t) => {
+              const size = counts[t.class_id] || 0;
+              const mine = attempts.filter((a) => a.test_id === t.id);
+              const done = mine.filter((a) => a.submitted_at).length;
+              const pct = size ? Math.min(100, Math.round((done / size) * 100)) : 0;
+              const cls = classes.find((c) => c.id === t.class_id);
+              return (
+                <li key={t.id}>
+                  <a href={`/teacher/results/${t.id}`}>
+                    <span className="ov-t-main">
+                      <strong>{t.title}</strong>
+                      <small>{className(cls)} · code <b className="ui-code">{String(t.code || '').replace(/(\d{3})(\d{3})/, '$1 $2')}</b>{t.results_published_at ? ' · results published' : ''}</small>
+                    </span>
+                    <span className="ov-t-prog">
+                      <span className="ov-t-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+                      <small><strong>{done}</strong>/{size} submitted</small>
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div className="ov-emptyline"><p>No live test. Publish a test and students join it with its 6-digit code.</p><a className="btn sm primary" href={tests[0] ? `/teacher/test/${tests[0].id}` : '/teacher/new'}>{tests[0] ? 'Open your draft' : 'New test'}</a></div>
+        )}
+      </section>
+
       <div className="ov-grid">
         <div className="ov-col">
           <section className="ov-card" aria-labelledby="ov-todo">
@@ -437,36 +488,6 @@ export function Overview({ me, data, todo, settled }) {
             )}
           </section>
 
-          <section className="ov-card" aria-labelledby="ov-live">
-            <div className="ov-card-head"><h2 id="ov-live">Live tests</h2><a href="/teacher/tests" className="ov-more">All tests <Icon name="arrow" size={16} /></a></div>
-            {live.length ? (
-              <ul className="ov-tests">
-                {live.slice(0, 5).map((t) => {
-                  const size = counts[t.class_id] || 0;
-                  const mine = attempts.filter((a) => a.test_id === t.id);
-                  const done = mine.filter((a) => a.submitted_at).length;
-                  const pct = size ? Math.min(100, Math.round((done / size) * 100)) : 0;
-                  const cls = classes.find((c) => c.id === t.class_id);
-                  return (
-                    <li key={t.id}>
-                      <a href={`/teacher/results/${t.id}`}>
-                        <span className="ov-t-main">
-                          <strong>{t.title}</strong>
-                          <small>{className(cls)} · code <b className="ui-code">{String(t.code || '').replace(/(\d{3})(\d{3})/, '$1 $2')}</b>{t.results_published_at ? ' · results published' : ''}</small>
-                        </span>
-                        <span className="ov-t-prog">
-                          <span className="ov-t-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
-                          <small><strong>{done}</strong>/{size} submitted</small>
-                        </span>
-                      </a>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <div className="ov-emptyline"><p>No live test. Publish a test and students join it with its 6-digit code.</p><a className="btn sm primary" href={tests[0] ? `/teacher/test/${tests[0].id}` : '/teacher/new'}>{tests[0] ? 'Open your draft' : 'New test'}</a></div>
-            )}
-          </section>
         </div>
 
         <div className="ov-col">
@@ -508,15 +529,9 @@ export function Overview({ me, data, todo, settled }) {
             ) : <p className="tf-muted">Nothing yet. When students join a test, you see it here as it happens.</p>}
           </section>
 
-          <section className="ov-card ov-voice" aria-labelledby="ov-v">
-            <span className="ov-voice-ico" aria-hidden="true"><Icon name="mic" size={22} /></span>
-            <div>
-              <h2 id="ov-v">Run the dashboard by voice</h2>
-              <p>Say <q>Awaaz, how did the class do</q> or <q>open class 8 B</q>. Press <kbd>Alt</kbd> <kbd>V</kbd> to start.</p>
-            </div>
-          </section>
         </div>
       </div>
+
     </div>
   );
 }

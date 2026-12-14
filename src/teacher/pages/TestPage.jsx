@@ -1,5 +1,6 @@
-// Review, edit, approve and publish one test. Each question is one clean block; the marking
-// guide (points, model answer, chapter, concept) folds away. Every action says what happened.
+// Review, edit, approve and publish one test. Paper details sit in one strip; each question is a
+// card, and its marking guide (points, model answer, chapter, concept) folds away. A published
+// paper is shown as plain text, not as locked form fields. Every action says what happened.
 // Publishing also makes versions in Hindi, Tamil, Malayalam, Telugu and Kannada, so each student hears the paper in the
 // language they chose. Voice: "publish this test" / "unpublish" arrive as an 'awaaz:teacher' event.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -320,17 +321,24 @@ export default function TestPage({ store, id, reload }) {
   return (
     <>
       <a className="ui-back" href="/teacher/tests">← All tests</a>
-      <div className="tp-head">
-        <div className="tp-title">
-          <span className={`ui-pill ${published ? 'good' : 'warn'}`}>{published ? 'Published' : 'Draft'}</span>
-          <label className="sr-only" htmlFor="tp-title-in">Test title</label>
-          <input id="tp-title-in" className="tp-title-in" value={t.title} disabled={published} onChange={(e) => edit({ title: e.target.value })} placeholder="Untitled test" />
-          <p className="muted">{[className(cls), t.subject, `${t.questions.length} questions`, `${total} marks`, t.duration_min ? `${t.duration_min} min` : 'no time limit'].filter(Boolean).join(' · ')}</p>
+      <header className="tp2-head">
+        <div className="tp2-titlewrap">
+          <div className="tp2-pills">
+            <span className={`tl-status ${published ? 'is-live' : 'is-draft'}`}>{published ? 'Published' : 'Draft'}</span>
+            {!published && dirty && <span className="tp-dirty" role="status">Unsaved changes</span>}
+          </div>
+          {published ? (
+            <h1 className="tp2-title">{t.title || 'Untitled test'}</h1>
+          ) : (
+            <>
+              <label className="sr-only" htmlFor="tp-title-in">Test title</label>
+              <textarea id="tp-title-in" className="tp2-title-in" rows={1} value={t.title} onChange={(e) => edit({ title: e.target.value.replace(/\n/g, ' ') })} placeholder="Untitled test" />
+            </>
+          )}
         </div>
         <div className="tp-actions">
           {!published ? (
             <>
-              {dirty && <span className="tp-dirty" role="status">Unsaved changes</span>}
               <button type="button" className="btn" disabled={!dirty || !!busy} onClick={saveDraft}>{busy === 'save' ? 'Saving…' : 'Save draft'}</button>
               <button type="button" className="btn primary" disabled={!t.questions.length || !!busy} onClick={publish}>{busy === 'publish' ? 'Publishing…' : 'Approve and publish'}</button>
             </>
@@ -338,7 +346,44 @@ export default function TestPage({ store, id, reload }) {
             <button type="button" className="btn" disabled={!!busy} onClick={unpublish}>Unpublish to edit</button>
           )}
         </div>
-      </div>
+      </header>
+
+      <section className="tp2-facts" aria-label="Paper details">
+        <div className="tp2-fact">
+          <span className="tp2-k">Class</span>
+          {published ? <span className="tp2-v">{className(cls) || 'No class'}</span> : (
+            <select aria-label="Class" value={t.class_id || ''} onChange={(e) => edit({ class_id: e.target.value || null })}>
+              <option value="">No class</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{className(c)}</option>)}
+            </select>
+          )}
+        </div>
+        <div className="tp2-fact">
+          <span className="tp2-k">Subject</span>
+          {published ? <span className="tp2-v">{t.subject || '—'}</span> : <input aria-label="Subject" value={t.subject} onChange={(e) => edit({ subject: e.target.value })} placeholder="e.g. Science" />}
+        </div>
+        <div className="tp2-fact">
+          <span className="tp2-k">Questions</span>
+          <span className="tp2-v">{t.questions.length}<small>{t.questions.filter((q) => q.type === 'mcq').length ? ` · ${t.questions.filter((q) => q.type === 'mcq').length} multiple choice` : ''}</small></span>
+        </div>
+        <div className={`tp2-fact${Number(t.total_marks) && Number(t.total_marks) !== total ? ' is-off' : ''}`}>
+          <span className="tp2-k">Total marks</span>
+          {published ? <span className="tp2-v">{t.total_marks || total}</span> : <input aria-label="Total marks" type="number" min={0} max={200} value={t.total_marks} onChange={(e) => edit({ total_marks: Number(e.target.value) })} />}
+          <small className="tp2-sub">{Number(t.total_marks) && Number(t.total_marks) !== total ? `Questions add up to ${total}` : 'Questions add up ✓'}</small>
+        </div>
+        <div className="tp2-fact">
+          <span className="tp2-k">Time</span>
+          {published ? <span className="tp2-v">{t.duration_min ? `${t.duration_min} min` : 'No limit'}</span> : (
+            <span className="tp2-inline"><input aria-label="Time in minutes" type="number" min={0} max={600} value={t.duration_min} onChange={(e) => edit({ duration_min: Number(e.target.value) })} /> min</span>
+          )}
+        </div>
+        <div className="tp2-fact">
+          <span className="tp2-k">Extra time</span>
+          {published ? <span className="tp2-v">{t.extra_time !== false ? '20 min per hour' : 'Off'}</span> : (
+            <label className="tp2-inline"><input type="checkbox" checked={t.extra_time !== false} onChange={(e) => edit({ extra_time: e.target.checked })} /> 20 min/hour</label>
+          )}
+        </div>
+      </section>
 
       {published && (
         <p className="tp-readonly" role="note">
@@ -390,50 +435,68 @@ export default function TestPage({ store, id, reload }) {
         </section>
       )}
 
-      <details className="tp-details">
-        <summary>Paper details</summary>
-        <fieldset className="tp-detail-grid" disabled={published}>
-          <legend className="sr-only">Paper details</legend>
-          <label className="f-field"><span>Class</span>
-            <select value={t.class_id || ''} onChange={(e) => edit({ class_id: e.target.value || null })}>
-              <option value="">No class</option>
-              {classes.map((c) => <option key={c.id} value={c.id}>{className(c)}</option>)}
-            </select>
-          </label>
-          <label className="f-field"><span>Subject</span><input value={t.subject} onChange={(e) => edit({ subject: e.target.value })} /></label>
-          <label className="f-field"><span>Time (minutes)</span><input type="number" min={0} max={600} value={t.duration_min} onChange={(e) => edit({ duration_min: Number(e.target.value) })} /></label>
-          <label className="f-field"><span>Total marks</span><input type="number" min={0} max={200} value={t.total_marks} onChange={(e) => edit({ total_marks: Number(e.target.value) })} /></label>
-          <label className="f-check-inline"><input type="checkbox" checked={t.extra_time !== false} onChange={(e) => edit({ extra_time: e.target.checked })} /> Compensatory time (20 min per hour)</label>
-        </fieldset>
-      </details>
 
-      <ol className="tp-questions">
+      <div className="tp2-qbar">
+        <h2>Questions</h2>
+        <span>{t.questions.length} {t.questions.length === 1 ? 'question' : 'questions'} · {total} marks</span>
+      </div>
+      <ol className="tp2-list">
         {t.questions.map((q, k) => {
           const visual = check.warnings.some((w) => w.q === k && w.kind === 'visual');
           const qWarn = check.warnings.filter((w) => w.q === k && w.kind !== 'visual');
+          const sum = q.rubric.reduce((a2, r) => a2 + (Number(r.marks) || 0), 0);
+          const sumOk = sum === Number(q.marks);
+          const points = q.rubric.filter((r) => String(r.point || '').trim());
+          const guideTodo = q.type === 'mcq' ? q.answer_index < 0 : !points.length;
+          const mcq = q.type === 'mcq';
           return (
-            <li key={k} id={`q-card-${k}`} className={`tp-q${visual ? ' is-visual' : ''}${qWarn.length ? ' has-warn' : ''}`}>
+            <li key={k} id={`q-card-${k}`} className={`tp2-q${visual ? ' is-visual' : ''}${qWarn.length ? ' has-warn' : ''}`}>
               <fieldset disabled={published}>
                 <legend className="sr-only">Question {k + 1}</legend>
-                <div className="tp-q-head">
-                  <span className="tp-n" aria-hidden="true">{k + 1}</span>
-                  <span className="tp-q-label">Question {k + 1}{q.concept ? <span className="tp-q-concept"> · {q.concept}</span> : null}</span>
-                  <div className="tp-q-meta">
-                    <label className="sr-only" htmlFor={`qt-${k}`}>Type</label>
-                    <select id={`qt-${k}`} value={q.type} disabled={taken > 0} onChange={(e) => editQ(k, e.target.value === 'mcq' ? { type: 'mcq', options: q.options.length ? q.options : ['', '', '', ''] } : { type: 'text', options: [], answer_index: -1 })}>
-                      <option value="text">Spoken answer</option>
-                      <option value="mcq">Multiple choice</option>
-                    </select>
-                    <label className="tp-marks"><input type="number" min={0} step={0.5} value={q.marks} onChange={(e) => editQ(k, { marks: Number(e.target.value) })} aria-label={`Marks for question ${k + 1}`} /><span>marks</span></label>
-                  </div>
+                <div className="tp2-q-head">
+                  <span className="tp2-n" aria-hidden="true">Q{k + 1}</span>
+                  {published ? (
+                    <span className={`tp2-chip${mcq ? ' is-mcq' : ''}`}>{mcq ? 'Multiple choice' : 'Spoken answer'}</span>
+                  ) : (
+                    <>
+                      <label className="sr-only" htmlFor={`qt-${k}`}>Type of question {k + 1}</label>
+                      <select id={`qt-${k}`} className={`tp2-chip tp2-chip-sel${mcq ? ' is-mcq' : ''}`} value={q.type} disabled={taken > 0} onChange={(e) => editQ(k, e.target.value === 'mcq' ? { type: 'mcq', options: q.options.length ? q.options : ['', '', '', ''] } : { type: 'text', options: [], answer_index: -1 })}>
+                        <option value="text">Spoken answer</option>
+                        <option value="mcq">Multiple choice</option>
+                      </select>
+                    </>
+                  )}
+                  {q.concept && <span className="tp2-concept" title="Concept tested">{q.concept}</span>}
+                  <span className="tp2-marks">
+                    {published ? <><b>{q.marks}</b> {Number(q.marks) === 1 ? 'mark' : 'marks'}</> : (
+                      <label><input type="number" min={0} step={0.5} value={q.marks} onChange={(e) => editQ(k, { marks: Number(e.target.value) })} aria-label={`Marks for question ${k + 1}`} /> marks</label>
+                    )}
+                  </span>
                 </div>
-                <label className="sr-only" htmlFor={`q-${k}`}>Question {k + 1}, read aloud to the student</label>
-                <textarea id={`q-${k}`} className="tp-q-text" rows={2} value={q.text} onChange={(e) => editQ(k, { text: e.target.value })} placeholder="Type the question, as it should be read aloud" />
+
+                {published ? (
+                  <p id={`q-${k}`} className="tp2-qtext" tabIndex={-1}>{q.text || <i>No question text</i>}</p>
+                ) : (
+                  <>
+                    <label className="sr-only" htmlFor={`q-${k}`}>Question {k + 1}, read aloud to the student</label>
+                    <textarea id={`q-${k}`} className="tp2-qtext-in" rows={2} value={q.text} onChange={(e) => editQ(k, { text: e.target.value })} placeholder="Type the question, as it should be read aloud" />
+                  </>
+                )}
                 {visual && <p className="tp-inline-warn" role="note">Needs eyes to answer: rewrite it so it can be heard, as boards do for blind students.</p>}
                 {qWarn.map((w, i) => <p key={i} className="tp-inline-warn" role="note">{w.message}</p>)}
 
-                {q.type === 'mcq' && (
-                  <div className="tp-opts" role="radiogroup" aria-label={`Options for question ${k + 1}. Choose the correct one.`}>
+                {mcq && (published ? (
+                  <ul className="tp2-opts" aria-label={`Options for question ${k + 1}`}>
+                    {q.options.map((o, j) => (
+                      <li key={j} className={q.answer_index === j ? 'is-right' : ''}>
+                        <span className="tp2-letter">{OPTION_LETTERS[j]}</span>
+                        <span className="tp2-opt-t">{o}</span>
+                        {q.answer_index === j && <span className="tp2-right">Correct</span>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="tp-opts tp2-opts-edit" role="radiogroup" aria-label={`Options for question ${k + 1}. Choose the correct one.`}>
                     {q.options.map((o, j) => (
                       <div key={j} className={`tp-opt${q.answer_index === j ? ' is-right' : ''}`}>
                         <input type="radio" id={`ans-${k}-${j}`} name={`ans-${k}`} checked={q.answer_index === j} onChange={() => editQ(k, { answer_index: j })} aria-label={`Option ${OPTION_LETTERS[j]} is correct`} />
@@ -443,37 +506,44 @@ export default function TestPage({ store, id, reload }) {
                     ))}
                     <p className="muted small">Select the circle next to the correct option.</p>
                   </div>
-                )}
+                ))}
 
-                <section className="tp-guide" aria-label={`Marking guide for question ${k + 1}`}>
-                  <div className="tp-guide-head">
-                    <h3>Marking guide</h3>
-                    {(() => {
-                      const sum = q.rubric.reduce((a2, r) => a2 + (Number(r.marks) || 0), 0);
-                      const ok = sum === Number(q.marks);
-                      return <span className={`tp-sum${ok ? ' ok' : ' off'}`}>{ok ? `Points add up to ${sum}` : `Points add up to ${sum} of ${q.marks}`}</span>;
-                    })()}
-                  </div>
-                  <div className="tp-guide-in">
-                    {q.rubric.map((r, j) => (
-                      <div key={j} className="tp-point">
-                        <input value={r.point} placeholder="What a good answer says" aria-label={`Marking point ${j + 1}`} onChange={(e) => editQ(k, { rubric: q.rubric.map((x, i) => (i === j ? { ...x, point: e.target.value } : x)) })} />
-                        <input type="number" min={0} step={0.5} value={r.marks} aria-label={`Marks for point ${j + 1}`} onChange={(e) => editQ(k, { rubric: q.rubric.map((x, i) => (i === j ? { ...x, marks: Number(e.target.value) } : x)) })} />
-                        <button type="button" className="c-remove" aria-label={`Remove point ${j + 1}`} onClick={() => editQ(k, { rubric: q.rubric.filter((_, i) => i !== j) })}>×</button>
+                {!mcq && (
+                  <details className="tp2-guide" open={!published && guideTodo}>
+                    <summary>
+                      <span className="tp2-guide-t">Marking guide</span>
+                      <span className="tp2-guide-m">{points.length ? `${points.length} ${points.length === 1 ? 'point' : 'points'}` : 'No points yet'}{q.model_answer ? ' · model answer' : ''}</span>
+                      <span className={`tp2-sum${sumOk ? ' ok' : ' off'}`}>{sumOk ? `Adds up to ${sum}` : `${sum} of ${q.marks}`}</span>
+                    </summary>
+                    {published ? (
+                      <div className="tp2-guide-in">
+                        <ol className="tp2-points">
+                          {points.map((r, j) => <li key={j}><span>{r.point}</span><b>{r.marks}</b></li>)}
+                        </ol>
+                        {q.model_answer && <div className="tp2-model"><span className="tp2-k">Model answer</span><p>{q.model_answer}</p></div>}
+                        {(q.chapter || q.concept) && <p className="tp2-tags">{q.chapter && <>Chapter: <b>{q.chapter}</b></>}{q.chapter && q.concept && ' · '}{q.concept && <>Concept: <b>{q.concept}</b></>}</p>}
                       </div>
-                    ))}
-                    <button type="button" className="tp-add-point" onClick={() => editQ(k, { rubric: [...q.rubric, { point: '', marks: 1 }] })}>+ Add a marking point</button>
-                    {q.type === 'text' && (
-                      <label className="f-field"><span>Model answer <span className="muted">(helps the AI suggest fair marks; students never see it)</span></span>
-                        <textarea rows={2} value={q.model_answer} onChange={(e) => editQ(k, { model_answer: e.target.value })} />
-                      </label>
+                    ) : (
+                      <div className="tp2-guide-in">
+                        {q.rubric.map((r, j) => (
+                          <div key={j} className="tp-point">
+                            <input value={r.point} placeholder="What a good answer says" aria-label={`Marking point ${j + 1}`} onChange={(e) => editQ(k, { rubric: q.rubric.map((x, i) => (i === j ? { ...x, point: e.target.value } : x)) })} />
+                            <input type="number" min={0} step={0.5} value={r.marks} aria-label={`Marks for point ${j + 1}`} onChange={(e) => editQ(k, { rubric: q.rubric.map((x, i) => (i === j ? { ...x, marks: Number(e.target.value) } : x)) })} />
+                            <button type="button" className="c-remove" aria-label={`Remove point ${j + 1}`} onClick={() => editQ(k, { rubric: q.rubric.filter((_, i) => i !== j) })}>×</button>
+                          </div>
+                        ))}
+                        <button type="button" className="tp-add-point" onClick={() => editQ(k, { rubric: [...q.rubric, { point: '', marks: 1 }] })}>+ Add a marking point</button>
+                        <label className="f-field"><span>Model answer <span className="muted">(helps the AI suggest fair marks; students never see it)</span></span>
+                          <textarea rows={3} value={q.model_answer} onChange={(e) => editQ(k, { model_answer: e.target.value })} />
+                        </label>
+                        <div className="tp-guide-row">
+                          <label className="f-field"><span>Chapter</span><input value={q.chapter} onChange={(e) => editQ(k, { chapter: e.target.value })} /></label>
+                          <label className="f-field"><span>Concept tested</span><input value={q.concept} onChange={(e) => editQ(k, { concept: e.target.value })} /></label>
+                        </div>
+                      </div>
                     )}
-                    <div className="tp-guide-row">
-                      <label className="f-field"><span>Chapter</span><input value={q.chapter} onChange={(e) => editQ(k, { chapter: e.target.value })} /></label>
-                      <label className="f-field"><span>Concept tested</span><input value={q.concept} onChange={(e) => editQ(k, { concept: e.target.value })} /></label>
-                    </div>
-                  </div>
-                </section>
+                  </details>
+                )}
                 {!published && !taken && (
                   <button type="button" className="tp-q-remove" onClick={async () => {
                     if (await confirmDialog({ title: `Remove question ${k + 1}?`, confirm: 'Remove', danger: true })) {

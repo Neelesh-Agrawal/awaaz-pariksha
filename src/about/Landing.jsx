@@ -600,7 +600,7 @@ export default function Landing() {
         {/* ── final call ── */}
         <section className="w-final" aria-labelledby="w-final-h">
           <div className="w-aurora" aria-hidden="true"><i /><i /><i /></div>
-          <div className="w-final-wave" aria-hidden="true">{Array.from({ length: 40 }).map((_, i) => <span key={i} style={{ '--i': i }} />)}</div>
+          <div className="w-final-wave" aria-hidden="true">{Array.from({ length: 96 }).map((_, i) => <span key={i} style={{ '--i': i }} />)}</div>
           <div className="w-in w-reveal">
             <h2 id="w-final-h">Every student deserves to write their own answers.</h2>
             <p>Try it now in your browser, or bring it to your school.</p>

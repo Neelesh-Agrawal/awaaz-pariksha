@@ -804,3 +804,63 @@ describe('spelling while answering', () => {
     expect(e.state.log.some((l) => l.type === 'spelled_word')).toBe(true);
   });
 });
+
+describe('words in progress when recognition stops by itself (noisy rooms)', () => {
+  const interim = (rec, text) => {
+    const results = [];
+    results[0] = Object.assign([{ transcript: text, confidence: 0 }], { isFinal: false });
+    rec.onresult?.({ resultIndex: 0, results });
+  };
+  const endsByItself = async (rec) => {
+    rec.started = false;
+    rec.onend?.();
+    await vi.advanceTimersByTimeAsync(500);
+  };
+
+  it('keeps them as answer text, marked unsure, while recording', async () => {
+    const { e, hear } = await setup();
+    await hear('English');
+    await hear('Start exam');
+    await hear('plants make their own food');
+    const rec = FakeRecognition.last;
+    interim(rec, 'using sunlight and water');
+    await endsByItself(rec);
+    expect(e.state.answers[0].join(' ')).toMatch(/using sunlight and water/);
+    expect(e.state.log.some((l) => l.type === 'interim_rescued')).toBe(true);
+    expect(e.state.log.some((l) => l.type === 'uncertain_chunk_kept')).toBe(true);
+  });
+
+  it('drops them when the app stopped recognition on purpose', async () => {
+    const { e, hear } = await setup();
+    await hear('English');
+    await hear('Start exam');
+    const rec = FakeRecognition.last;
+    interim(rec, 'half a sentence');
+    e.io.stopListeningForSpeech();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(e.state.answers[0].join(' ')).not.toMatch(/half a sentence/);
+  });
+
+  it('never runs a half-heard instruction', async () => {
+    const { e, hear } = await setup();
+    await hear('English');
+    await hear('Start exam');
+    await hear('plants make their own food');
+    const rec = FakeRecognition.last;
+    interim(rec, 'Awaaz delete sentence');
+    await endsByItself(rec);
+    expect(e.state.answers[0]).toEqual(['plants make their own food']);
+    expect(e.state.mode).toBe('DICTATING');
+  });
+
+  it('ignores them outside recording (no command from partial words)', async () => {
+    const { e, hear } = await setup();
+    await hear('English');
+    const before = e.state.mode;
+    const rec = FakeRecognition.last;
+    interim(rec, 'go to question');
+    await endsByItself(rec);
+    expect(e.state.current).toBe(0);
+    expect(e.state.mode).toBe(before);
+  });
+});

@@ -3,6 +3,9 @@
 //   if the engine still expects listening.
 // - An unexpected `onend` is restarted only while listening is expected.
 // - Final results are de-duplicated by (session, resultIndex) and identical text within 800 ms.
+// - Words still in progress when recognition ends by itself (noise, a network blip, Chrome's
+//   session limit) are kept: Chrome throws them away, so they are passed on as a final result,
+//   flagged as unsure. Without this, in a noisy room whole phrases vanished.
 
 const IS_ANDROID = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '');
 const FATAL = new Set(['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture']);
@@ -47,6 +50,8 @@ export class SpeechIO {
     this.lastFinal = { text: '', at: 0 };
     this.sessionText = { session: -1, text: '' };
     this.errorTimes = [];
+    this.pending = { session: -1, text: '' }; // interim words not yet made final
+    this.purposeAbort = false; // we stopped recognition ourselves (to speak, or on request)
     this.lang = 'en-IN';
     this.speakToken = 0;
     this.voices = [];
@@ -67,10 +72,14 @@ export class SpeechIO {
         this.running = false;
         this.starting = false;
         this.h.onStatus?.('off');
+        const ours = this.purposeAbort;
+        this.purposeAbort = false;
+        this._flushPending(ours);
         if (this.expected && !this.speaking) {
+          // Restart quickly: words said in the gap are lost.
           setTimeout(() => {
             if (this.expected && !this.speaking && !this.running && !this.starting) this._start();
-          }, 250);
+          }, 40);
         }
       };
       r.onresult = (e) => this._onResult(e);
@@ -95,7 +104,7 @@ export class SpeechIO {
     this.expected = true;
     if (!this.rec || this.speaking) return;
     if (this.running || this.starting) {
-      if (this.rec.lang !== lang) this.rec.abort(); // onend restarts with the new language
+      if (this.rec.lang !== lang) this._abort(); // onend restarts with the new language
       return;
     }
     this._start();
@@ -105,7 +114,7 @@ export class SpeechIO {
   restart() {
     if (this.rec && (this.running || this.starting)) {
       try {
-        this.rec.abort(); // onend restarts while listening is expected
+        this._abort(); // onend restarts while listening is expected
       } catch {
         /* ignore */
       }
@@ -115,12 +124,32 @@ export class SpeechIO {
   stopListening() {
     this.expected = false;
     if (this.rec && (this.running || this.starting)) {
-      try {
-        this.rec.abort();
-      } catch {
-        /* ignore */
-      }
+      this._abort();
     }
+  }
+
+  _abort() {
+    this.purposeAbort = true;
+    try {
+      this.rec.abort();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /**
+   * Recognition ended with words still in progress. If it ended by itself, those words are
+   * passed on as a final result with confidence 0 (shown and logged as unsure, never changed).
+   * If we stopped it on purpose, they are dropped, as before.
+   */
+  _flushPending(ours) {
+    const p = this.pending;
+    this.pending = { session: -1, text: '' };
+    if (ours || !p.text || p.session !== this.session) return;
+    const text = p.text.trim();
+    if (!text || (text === this.lastFinal.text && Date.now() - this.lastFinal.at < 800)) return;
+    this.lastFinal = { text, at: Date.now() };
+    this.h.onFinal?.(text, 0, [text], { fromInterim: true });
   }
 
   _start() {
@@ -169,7 +198,9 @@ export class SpeechIO {
         interim += alt.transcript;
       }
     }
-    this.h.onInterim?.(interim.trim());
+    const it = interim.trim();
+    this.pending = { session: this.session, text: it };
+    this.h.onInterim?.(it);
   }
 
   _onError(e) {
@@ -270,11 +301,7 @@ export class SpeechIO {
 
   stopListeningForSpeech() {
     if (this.rec && (this.running || this.starting)) {
-      try {
-        this.rec.abort();
-      } catch {
-        /* ignore */
-      }
+      this._abort();
     }
   }
 

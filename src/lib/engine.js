@@ -173,7 +173,10 @@ export class ExamEngine {
     this.hintCounts = {};
     this.prefixOnce = '';
     this.io = new SpeechIO({
-      onFinal: (t, c, alts) => this.onFinal(t, c, alts),
+      onFinal: (t, c, alts, meta) => {
+        if (meta?.fromInterim) return this.onRescued(t);
+        this.onFinal(t, c, alts);
+      },
       onInterim: (t) => {
         bumpLevel();
         this.set({ interim: t });
@@ -604,6 +607,24 @@ export class ExamEngine {
   }
 
   // ---------- recognition input ----------
+  /**
+   * Words the recogniser heard but dropped when it stopped by itself (common in noise).
+   * Kept only as answer text while recording, marked unsure for the read-back and the teacher.
+   * A half-heard instruction is never acted on.
+   */
+  onRescued(text) {
+    const s = this.state;
+    if (s.mode !== MODE.DICTATING || s.instructing || s.paused || (s.dictTarget && s.dictTarget.kind !== 'answer')) return;
+    // Words before a wake word are answer text; the instruction after it was cut off, so it is dropped.
+    const wk = findWake(text);
+    let t = (wk.found ? wk.before : text) || '';
+    if (!t.trim() || isFiller(t)) return;
+    if (s.settings.punctuation) t = applySpokenPunctuation(t);
+    this.log('interim_rescued', { text: t });
+    this.set({ lastHeard: t, interim: '', understood: 'Answer text (unsure – check when you read it back)' });
+    this.addChunk(t, 0.01, [t]);
+  }
+
   onFinal(text, confidence, alts) {
     const s = this.state;
     alts = alts && alts.length ? alts : [text];

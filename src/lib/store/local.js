@@ -141,6 +141,21 @@ export function createLocalStore(storage = globalThis.localStorage) {
         return st;
       });
     },
+    /** Change a student's roll number or name. Past test records stay linked (they use the id). */
+    async updateStudent(id, { roll, name }) {
+      return change((db) => {
+        needTeacher(db);
+        const st = db.students.find((x) => x.id === id);
+        if (!st) throw new Error('That student is no longer in the class.');
+        const r = String(roll).trim();
+        const n = String(name).trim();
+        if (!r || !n) throw new Error('Enter a roll number and a name.');
+        if (db.students.some((x) => x.class_id === st.class_id && x.id !== id && x.roll === r)) throw new Error(`Roll ${r} is already in this class.`);
+        st.roll = r;
+        st.name = n;
+        return { ...st };
+      });
+    },
     async removeStudent(id, name = 'This student') {
       if (Object.values(readAttempts()).some((a) => a.student_id === id)) throw new Error(`${name} has test records, which are kept, so they cannot be removed.`);
       change((db) => {

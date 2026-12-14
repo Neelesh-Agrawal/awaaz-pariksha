@@ -27,7 +27,7 @@ import NewTest from './pages/NewTest.jsx';
 import TestPage from './pages/TestPage.jsx';
 import './teacher.css';
 import './pages/pages.css';
-import { TeacherFrame, Overview, OverviewSkeleton, Icon, todoList } from './Frame.jsx';
+import { TeacherFrame, Overview, OverviewSkeleton, Icon, Modal, todoList } from './Frame.jsx';
 
 const LANGS = [
   ['en-IN', 'English'],
@@ -558,17 +558,29 @@ function RejoinRequests({ store, data, say, reload }) {
 const initialsOf = (name = '') => name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
 function ClassesTab({ store, data, say, reload }) {
-  const [name, setName] = useState('');
-  const [section, setSection] = useState('');
+  const [adding, setAdding] = useState(false);
   const [q, setQ] = useState('');
-  const addRef = useRef(null);
+  const [sort, setSort] = useState('name');
   const { classes, counts, loaded, tests, attempts } = data;
   useEffect(() => {
-    if (loaded && window.location.hash === '#add') addRef.current?.focus();
+    if (loaded && window.location.hash === '#add') setAdding(true);
   }, [loaded]);
-  if (!loaded) return <div className="tl-cards">{[0, 1, 2].map((i) => <div key={i} className="tf-skel" style={{ height: 168 }} />)}</div>;
-  const shown = classes.filter((c) => className(c).toLowerCase().includes(q.trim().toLowerCase()));
+  if (!loaded) return <div className="tf-skel" style={{ height: 320 }} />;
   const totalStudents = Object.values(counts).reduce((a, b) => a + (b || 0), 0);
+  const stat = (c) => ({
+    live: tests.filter((t) => t.class_id === c.id && t.status === 'published').length,
+    sub: attempts.filter((a) => a.submitted_at && tests.some((t) => t.id === a.test_id && t.class_id === c.id)).length,
+    kids: counts[c.id] ?? 0,
+  });
+  const words = q.trim().toLowerCase();
+  const shown = classes
+    .filter((c) => !words || className(c).toLowerCase().includes(words))
+    .map((c) => ({ c, ...stat(c) }))
+    .sort((a, b) => (sort === 'students' ? b.kids - a.kids : sort === 'live' ? b.live - a.live : className(a.c).localeCompare(className(b.c), 'en', { numeric: true })));
+  const close = () => {
+    setAdding(false);
+    if (window.location.hash === '#add') window.history.replaceState(null, '', window.location.pathname);
+  };
   return (
     <>
       <div className="tl-head">
@@ -576,73 +588,101 @@ function ClassesTab({ store, data, say, reload }) {
           <h1>Classes</h1>
           <p>{classes.length ? `${classes.length} ${classes.length === 1 ? 'class' : 'classes'} · ${totalStudents} students. ` : ''}Students join a test by saying their name or roll number, which is matched to their class list.</p>
         </div>
-        {classes.length > 4 && (
-          <label className="tl-find"><Icon name="search" size={18} /><span className="sr-only">Find a class</span><input type="search" placeholder="Find a class" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        )}
+        <div className="tl-actions"><button type="button" className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Add class</button></div>
       </div>
-      <ul className="tl-cards" style={{ listStyle: 'none', margin: 0, padding: 0 }} aria-label="Your classes">
-        {shown.map((c) => {
-          const kids = data.students[c.id] || [];
-          const live = tests.filter((t) => t.class_id === c.id && t.status === 'published').length;
-          const sub = attempts.filter((a) => a.submitted_at && tests.some((t) => t.id === a.test_id && t.class_id === c.id)).length;
-          return (
-            <li key={c.id} style={{ display: 'grid' }}>
-              <a className="tl-card" href={`/teacher/class/${c.id}`}>
-                <span className="tl-card-top">
-                  <span className="tl-mono" aria-hidden="true">{(c.name.match(/\d+/) || [c.name[0]])[0]}{c.section}</span>
-                  <span>
-                    <span className="tl-card-title" style={{ display: 'block' }}>{className(c)}</span>
-                    <span className="tl-card-sub">{counts[c.id] ?? 0} students</span>
-                  </span>
-                </span>
-                <span className="tl-card-foot">
-                  <span className="tl-faces" aria-hidden="true">{kids.slice(0, 4).map((k) => <span key={k.id}>{initialsOf(k.name)}</span>)}</span>
-                  <span><strong>{live}</strong> live {live === 1 ? 'test' : 'tests'} · <strong>{sub}</strong> submitted</span>
-                </span>
-              </a>
-            </li>
-          );
-        })}
-        <li style={{ display: 'grid' }}>
-          <section className="tl-card is-add" aria-labelledby="add-class-h">
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                try {
-                  const c = await store.createClass({ name, section });
-                  setName('');
-                  setSection('');
-                  say(`Added ${className(c)}.`);
-                  go(`/class/${c.id}`);
-                } catch (err) {
-                  say(err.message);
-                }
-              }}
-            >
-              <h2 id="add-class-h">Add a class</h2>
-              <div className="t-row" style={{ flexWrap: 'nowrap' }}>
-                <label className="field grow" style={{ flex: '1 1 auto' }}><span className="sr-only">Class</span><input ref={addRef} required placeholder="Class, e.g. Class 8" aria-label="Class" value={name} onChange={(e) => setName(e.target.value)} /></label>
-                <label className="field" style={{ width: 84 }}><span className="sr-only">Section</span><input placeholder="Section" aria-label="Section" value={section} onChange={(e) => setSection(e.target.value)} /></label>
-              </div>
-              <button className="btn primary sm"><Icon name="plus" size={16} /> Add class</button>
-            </form>
-          </section>
-        </li>
-      </ul>
+      {classes.length > 0 && (
+        <>
+          <div className="tl-bar">
+            <label className="tl-find"><Icon name="search" size={18} /><span className="sr-only">Find a class</span><input type="search" placeholder="Find a class" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+            <label className="tl-sort"><span>Sort by</span>
+              <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                <option value="name">Name</option>
+                <option value="students">Most students</option>
+                <option value="live">Most live tests</option>
+              </select>
+            </label>
+          </div>
+          <div className="tl-table-card">
+            <table className="tl-table tl-classes">
+              <thead><tr><th>Class</th><th>Students</th><th>Live tests</th><th>Submitted</th><th><span className="sr-only">Open</span></th></tr></thead>
+              <tbody>
+                {shown.map(({ c, kids, live, sub }) => (
+                  <tr key={c.id}>
+                    <td className="tl-title">
+                      <a href={`/teacher/class/${c.id}`} className="tl-class-link">
+                        <span className="tl-mono" aria-hidden="true">{(c.name.match(/\d+/) || [c.name[0]])[0]}{c.section}</span>
+                        <span>{className(c)}</span>
+                      </a>
+                    </td>
+                    <td data-label="Students" className="tl-num">{kids || <span className="tl-warn">No students yet</span>}</td>
+                    <td data-label="Live tests" className="tl-num">{live || '—'}</td>
+                    <td data-label="Submitted" className="tl-num">{sub || '—'}</td>
+                    <td className="tl-go" aria-hidden="true"><Icon name="chevron" size={18} /></td>
+                  </tr>
+                ))}
+                {!shown.length && <tr className="tl-empty-row"><td colSpan={5}>No class matches “{q}”.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
       {!classes.length && (
         <Empty
           title="No classes yet"
           action={
-            <button type="button" className="btn" onClick={async () => { try { const r = await seedDemo(store); say(`Demo class and backup test added. Test code ${r.code}.`); reload(); } catch (e) { say(e.message); } }}>
-              Add the demo class and backup test
-            </button>
+            <span className="t-row">
+              <button type="button" className="btn primary" onClick={() => setAdding(true)}>Add a class</button>
+              <button type="button" className="btn" onClick={async () => { try { const r = await seedDemo(store); say(`Demo class and backup test added. Test code ${r.code}.`); reload(); } catch (e) { say(e.message); } }}>
+                Add the demo class and backup test
+              </button>
+            </span>
           }
         >
-          Add your first class above, then paste or upload its list of students. Or start with a ready demo class.
+          Add your first class, then paste or upload its list of students. Or start with a ready demo class.
         </Empty>
       )}
-      {classes.length > 0 && !shown.length && <p className="tf-muted">No class matches “{q}”.</p>}
+      {adding && <AddClassDialog store={store} classes={classes} say={say} onClose={close} />}
     </>
+  );
+}
+
+function AddClassDialog({ store, classes, say, onClose }) {
+  const [name, setName] = useState('');
+  const [section, setSection] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    const n = name.trim();
+    const sec = section.trim();
+    if (!n) return setErr('Enter the class, for example “Class 8”.');
+    if (classes.some((c) => c.name.toLowerCase() === n.toLowerCase() && (c.section || '').toLowerCase() === sec.toLowerCase())) return setErr(`${n}${sec ? ` ${sec}` : ''} is already in your list.`);
+    setBusy(true);
+    try {
+      const c = await store.createClass({ name: n, section: sec });
+      say(`Added ${className(c)}.`);
+      onClose();
+      go(`/class/${c.id}`);
+    } catch (e2) {
+      setErr(e2.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="Add a class" onClose={onClose}>
+      <form onSubmit={submit} noValidate className="tf-dlg-form">
+        <div className="tf-dlg-row">
+          <label className="field">Class<input required placeholder="e.g. Class 8" value={name} onChange={(e) => { setErr(''); setName(e.target.value); }} /></label>
+          <label className="field">Section<input placeholder="Optional, e.g. B" value={section} onChange={(e) => { setErr(''); setSection(e.target.value); }} /></label>
+        </div>
+        {err && <p className="tf-dlg-err" role="alert">{err}</p>}
+        <p className="tf-muted" style={{ margin: 0 }}>Next you add its students: one by one, by pasting a list, or from a file.</p>
+        <div className="tf-dlg-actions">
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary" disabled={busy}>{busy ? 'Adding…' : 'Add class'}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

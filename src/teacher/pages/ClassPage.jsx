@@ -7,6 +7,7 @@ import { fileToText } from '../../lib/pdfText.js';
 import { toast, confirmDialog } from '../../ui/feedback.jsx';
 import { Field } from './Account.jsx';
 import { className, go } from '../util.js';
+import { Modal, Icon } from '../Frame.jsx';
 
 /** What a pasted list would do to the class: new, renamed, unchanged, and (if replacing) removed. */
 function diffList(current, rows) {
@@ -29,6 +30,8 @@ export default function ClassPage({ store, id, reload }) {
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null); // the student being edited
+  const [find, setFind] = useState('');
   const parsed = useMemo(() => parseClassList(text), [text]);
   const diff = useMemo(() => diffList(students, parsed.rows), [students, parsed.rows]);
 
@@ -200,15 +203,19 @@ export default function ClassPage({ store, id, reload }) {
       <div className="c-grid">
         <section className="c-list" aria-labelledby="c-list-h">
           <h2 id="c-list-h" className="sr-only">Students</h2>
+          {students.length > 10 && (
+            <label className="tl-find c-find"><Icon name="search" size={18} /><span className="sr-only">Find a student</span><input type="search" placeholder="Find by name or roll number" value={find} onChange={(e) => setFind(e.target.value)} /></label>
+          )}
           {students.length ? (
             <table className="c-table">
-              <thead><tr><th scope="col">Roll</th><th scope="col">Name</th><th scope="col"><span className="sr-only">Remove</span></th></tr></thead>
+              <thead><tr><th scope="col">Roll</th><th scope="col">Name</th><th scope="col"><span className="sr-only">Edit or remove</span></th></tr></thead>
               <tbody>
-                {students.map((s) => (
+                {students.filter((s) => !find.trim() || `${s.roll} ${s.name}`.toLowerCase().includes(find.trim().toLowerCase())).map((s) => (
                   <tr key={s.id}>
                     <td className="c-roll">{s.roll}</td>
                     <td>{s.name}</td>
                     <td className="c-act">
+                      <button type="button" className="c-edit" aria-label={`Edit ${s.name}`} title="Edit" onClick={() => setEditing(s)} disabled={busy}><Icon name="edit" size={17} /></button>
                       <button type="button" className="c-remove" aria-label={`Remove ${s.name}`} title="Remove" onClick={() => removeOne(s)} disabled={busy}>
                         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 7h12M10 7V5h4v2M8 7l1 12h6l1-12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       </button>
@@ -287,6 +294,49 @@ export default function ClassPage({ store, id, reload }) {
           )}
         </section>
       </div>
+      {editing && (
+        <EditStudent
+          student={editing}
+          others={students.filter((x) => x.id !== editing.id)}
+          onClose={() => setEditing(null)}
+          onSave={(v) => run(async () => {
+            const st = await store.updateStudent(editing.id, v);
+            setEditing(null);
+            toast(`Saved ${st.name} (roll ${st.roll}).`);
+          })}
+        />
+      )}
     </>
+  );
+}
+
+/** Fix a student's roll number or name in place. Their past tests stay with them. */
+function EditStudent({ student, others, onClose, onSave }) {
+  const [v, setV] = useState({ roll: student.roll, name: student.name });
+  const [err, setErr] = useState('');
+  const submit = (e) => {
+    e.preventDefault();
+    const roll = v.roll.trim();
+    const name = v.name.trim();
+    if (!roll) return setErr('Enter a roll number.');
+    if (!name) return setErr('Enter the student’s full name.');
+    if (others.some((x) => x.roll === roll)) return setErr(`Roll ${roll} is already ${others.find((x) => x.roll === roll).name}.`);
+    onSave({ roll, name });
+  };
+  return (
+    <Modal title="Edit student" onClose={onClose}>
+      <form onSubmit={submit} noValidate>
+        <div className="tf-dlg-row" style={{ gridTemplateColumns: '120px minmax(0, 1fr)' }}>
+          <label className="field">Roll number<input value={v.roll} inputMode="numeric" onChange={(e) => { setErr(''); setV({ ...v, roll: e.target.value }); }} /></label>
+          <label className="field">Full name<input value={v.name} autoComplete="off" onChange={(e) => { setErr(''); setV({ ...v, name: e.target.value }); }} /></label>
+        </div>
+        {err && <p className="tf-dlg-err" role="alert" style={{ marginTop: 12 }}>{err}</p>}
+        <p className="tf-muted" style={{ margin: '12px 0 0' }}>Their past tests and results stay with them.</p>
+        <div className="tf-dlg-actions" style={{ marginTop: 16 }}>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary">Save</button>
+        </div>
+      </form>
+    </Modal>
   );
 }

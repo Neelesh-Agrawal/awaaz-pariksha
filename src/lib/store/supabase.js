@@ -118,6 +118,16 @@ export async function createSupabaseStore(url, anonKey) {
       fail(error, 'Adding the student');
       return data;
     },
+    /** Change a student's roll number or name. Past test records stay linked (they use the id). */
+    async updateStudent(id, { roll, name }) {
+      const r = String(roll).trim();
+      const n = String(name).trim();
+      if (!r || !n) throw new Error('Enter a roll number and a name.');
+      const { data, error } = await sb.from('students').update({ roll: r, name: n }).eq('id', id).select().single();
+      if (error && /duplicate|unique/i.test(error.message)) throw new Error(`Roll ${r} is already in this class.`);
+      fail(error, 'Saving the student');
+      return data;
+    },
     async removeStudent(id, name = 'This student') {
       const { count } = await sb.from('attempts').select('id', { count: 'exact', head: true }).eq('student_id', id);
       if (count) throw new Error(`${name} has test records, which are kept, so they cannot be removed.`);

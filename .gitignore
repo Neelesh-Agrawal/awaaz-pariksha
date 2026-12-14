@@ -13,3 +13,6 @@ dist
 # deck drafts stay local until final
 *.pdf
 !samples/*.pdf
+
+# Local noise test clips and page (not shipped)
+public/__noise/
