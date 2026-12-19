@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { navigate } from '../lib/nav.js';
 import { BrandMark } from '../ui/Shell.jsx';
+import { KINDS, kindOf, kindLabel, dueText } from './util.js';
 import './frame.css';
 
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
@@ -79,15 +80,21 @@ export function todoList(data, settled) {
     const rows = (aid) => marks.filter((m) => m.attempt_id === aid);
     const unmarked = subs.filter((a) => !rows(a.id).length).length;
     const toCheck = subs.filter((a) => rows(a.id).length && !settled(rows(a.id), qn)).length;
-    if (unmarked) out.push({ key: `u-${t.id}`, tone: 'warn', icon: 'spark', title: `${unmarked} ${unmarked === 1 ? 'answer sheet' : 'answer sheets'} not marked`, sub: t.title, href: `/teacher/results/${t.id}`, cta: 'Mark' });
-    if (toCheck) out.push({ key: `c-${t.id}`, tone: 'warn', icon: 'check', title: `${toCheck} suggested ${toCheck === 1 ? 'mark sheet' : 'mark sheets'} to check`, sub: t.title, href: `/teacher/results/${t.id}`, cta: 'Review' });
-    if (subs.length && !unmarked && !toCheck && !t.results_published_at) out.push({ key: `p-${t.id}`, tone: 'good', icon: 'seal', title: 'All marks approved: ready to publish', sub: t.title, href: `/teacher/results/${t.id}`, cta: 'Publish' });
-    if (t.status !== 'published') out.push({ key: `d-${t.id}`, tone: '', icon: 'tests', title: 'Draft not published yet', sub: t.title || 'Untitled test', href: `/teacher/test/${t.id}`, cta: 'Open' });
+    const sub = `${kindLabel(t)} · ${t.title || 'Untitled'}`;
+    if (unmarked) out.push({ key: `u-${t.id}`, tone: 'warn', icon: 'spark', title: `${unmarked} ${unmarked === 1 ? 'answer sheet' : 'answer sheets'} not marked`, sub, cat: 'mark', kind: kindOf(t), href: `/teacher/results/${t.id}`, cta: 'Mark' });
+    if (toCheck) out.push({ key: `c-${t.id}`, tone: 'warn', icon: 'check', title: `${toCheck} suggested ${toCheck === 1 ? 'mark sheet' : 'mark sheets'} to check`, sub, cat: 'mark', kind: kindOf(t), href: `/teacher/results/${t.id}`, cta: 'Review' });
+    if (subs.length && !unmarked && !toCheck && !t.results_published_at) out.push({ key: `p-${t.id}`, tone: 'good', icon: 'seal', title: 'All marks approved: ready to publish', sub, cat: 'publish', kind: kindOf(t), href: `/teacher/results/${t.id}`, cta: 'Publish' });
+    if (t.status === 'published' && ['homework', 'assessment'].includes(kindOf(t)) && t.due_at) {
+      const left = Math.round((new Date(`${t.due_at}T00:00`) - new Date(new Date().toDateString())) / 864e5);
+      const size = counts[t.class_id] || 0;
+      if (left >= 0 && left <= 2 && subs.length < size) out.push({ key: `w-${t.id}`, tone: 'warn', icon: 'clock', title: `${dueText(t.due_at)}: ${size - subs.length} of ${size} not handed in`, sub, cat: 'due', kind: kindOf(t), href: `/teacher/results/${t.id}`, cta: 'Open' });
+    }
+    if (t.status !== 'published') out.push({ key: `d-${t.id}`, tone: '', icon: 'tests', title: 'Draft not published yet', sub, cat: 'draft', kind: kindOf(t), href: `/teacher/test/${t.id}`, cta: 'Open' });
   }
   for (const c of classes) {
-    if (!(counts[c.id] > 0)) out.push({ key: `s-${c.id}`, tone: '', icon: 'classes', title: 'Class has no students yet', sub: className(c), href: `/teacher/class/${c.id}`, cta: 'Add students' });
+    if (!(counts[c.id] > 0)) out.push({ key: `s-${c.id}`, tone: '', icon: 'classes', title: 'Class has no students yet', sub: className(c), cat: 'class', href: `/teacher/class/${c.id}`, cta: 'Add students' });
   }
-  for (const r of data.rejoins || []) out.unshift({ key: `r-${r.id}`, tone: 'bad', icon: 'alert', title: 'A student asks to continue on another device', sub: 'Allow or refuse at the top of the page', href: null });
+  for (const r of data.rejoins || []) out.unshift({ key: `r-${r.id}`, tone: 'bad', icon: 'alert', title: 'A student asks to continue on another device', sub: 'Allow or refuse at the top of the page', cat: 'request', href: null });
   return out;
 }
 
@@ -403,7 +410,6 @@ export function Overview({ me, data, todo, settled }) {
     const t = tests.find((x) => x.id === a.test_id);
     return (students[t?.class_id] || []).find((s) => s.id === a.student_id)?.name || 'A student';
   };
-  const recent = [...attempts].sort((a, b) => Date.parse(b.submitted_at || b.started_at || 0) - Date.parse(a.submitted_at || a.started_at || 0)).slice(0, 5);
   const steps = [
     { done: classes.length > 0, label: 'Add a class', href: '/teacher/classes' },
     { done: totalStudents > 0, label: 'Add its students', href: classes[0] ? `/teacher/class/${classes[0].id}` : '/teacher/classes' },
@@ -471,23 +477,7 @@ export function Overview({ me, data, todo, settled }) {
 
       <div className="ov-grid">
         <div className="ov-col">
-          <section className="ov-card" aria-labelledby="ov-todo">
-            <div className="ov-card-head"><h2 id="ov-todo">Needs your attention</h2>{todo.length > 0 && <span className="ov-badge">{todo.length}</span>}</div>
-            {todo.length ? (
-              <ul className="ov-todo">
-                {todo.slice(0, 7).map((x) => (
-                  <li key={x.key} className={`is-${x.tone || 'plain'}`}>
-                    <span className="ov-todo-ico"><Icon name={x.icon} size={18} /></span>
-                    <span className="ov-todo-text"><strong>{x.title}</strong><small>{x.sub}</small></span>
-                    {x.href && <a className="btn sm" href={x.href}>{x.cta}<span className="sr-only">: {x.sub}</span></a>}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="ov-clear"><span><Icon name="check" size={22} /></span><p><strong>All clear.</strong> New submissions and drafts show up here.</p></div>
-            )}
-          </section>
-
+          <TodoCard todo={todo} />
         </div>
 
         <div className="ov-col">
@@ -506,33 +496,126 @@ export function Overview({ me, data, todo, settled }) {
             </section>
           )}
 
-          <section className="ov-card" aria-labelledby="ov-act">
-            <div className="ov-card-head"><h2 id="ov-act">Recent activity</h2><span className="ov-cap">updates by itself</span></div>
-            {recent.length ? (
-              <ul className="ov-feed">
-                {recent.map((a) => {
-                  const t = tests.find((x) => x.id === a.test_id);
-                  const rows = marks.filter((m) => m.attempt_id === a.id);
-                  const st = !a.submitted_at ? 'Writing' : settled(rows, (t?.questions || []).length) ? 'Marked' : 'Submitted';
-                  return (
-                    <li key={a.id}>
-                      <span className="ov-av" aria-hidden="true">{initials(nameOf(a))}</span>
-                      <span className="ov-feed-text">
-                        <strong>{nameOf(a)}</strong> <span>{st === 'Writing' ? 'started' : 'submitted'}</span> <span className="ov-feed-t">{t?.title || 'a test'}</span>
-                        <small>{ago(a.submitted_at || a.started_at)}</small>
-                      </span>
-                      <span className={`ov-st is-${st.toLowerCase()}`}>{st}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : <p className="tf-muted">Nothing yet. When students join a test, you see it here as it happens.</p>}
-          </section>
-
+          <ActivityCard attempts={attempts} tests={tests} marks={marks} settled={settled} nameOf={nameOf} />
         </div>
       </div>
 
     </div>
+  );
+}
+
+const TODO_CATS = [
+  { key: 'all', label: 'All' },
+  { key: 'mark', label: 'To mark' },
+  { key: 'publish', label: 'To publish' },
+  { key: 'due', label: 'Due soon' },
+  { key: 'draft', label: 'Drafts' },
+  { key: 'class', label: 'Classes' },
+  { key: 'request', label: 'Requests' },
+];
+
+/** Filter chips with counts; categories with nothing in them are hidden. */
+function Chips({ cats, list, value, onChange, label, field = 'cat' }) {
+  const count = (k) => (k === 'all' ? list.length : list.filter((x) => x[field] === k).length);
+  const shown = cats.filter((c) => c.key === 'all' || count(c.key));
+  if (shown.length <= 2) return null;
+  return (
+    <div className="ov-chips" role="group" aria-label={label}>
+      {shown.map((c) => (
+        <button key={c.key} type="button" aria-pressed={value === c.key} onClick={() => onChange(c.key)}>{c.label}<span>{count(c.key)}</span></button>
+      ))}
+    </div>
+  );
+}
+
+function TodoCard({ todo }) {
+  const [cat, setCat] = useState('all');
+  const [kind, setKind] = useState('all');
+  const kinds = KINDS.filter((k) => todo.some((x) => x.kind === k.key));
+  const byCat = todo.filter((x) => cat === 'all' || x.cat === cat);
+  const shown = byCat.filter((x) => kind === 'all' || x.kind === kind);
+  useEffect(() => {
+    if (cat !== 'all' && !todo.some((x) => x.cat === cat)) setCat('all');
+  }, [todo, cat]);
+  return (
+    <section className="ov-card" aria-labelledby="ov-todo">
+      <div className="ov-card-head">
+        <h2 id="ov-todo">Needs your attention</h2>
+        {kinds.length > 1 && (
+          <label className="ov-kind"><span className="sr-only">Type of work</span>
+            <select value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="all">All work</option>
+              {kinds.map((k) => <option key={k.key} value={k.key}>{k.plural}</option>)}
+            </select>
+          </label>
+        )}
+        {todo.length > 0 && kinds.length <= 1 && <span className="ov-badge">{todo.length}</span>}
+      </div>
+      <Chips cats={TODO_CATS} list={todo} value={cat} onChange={setCat} label="Show" />
+      {shown.length ? (
+        <ul className="ov-todo ov-scroll">
+          {shown.map((x) => (
+            <li key={x.key} className={`is-${x.tone || 'plain'}`}>
+              <span className="ov-todo-ico"><Icon name={x.icon} size={18} /></span>
+              <span className="ov-todo-text"><strong>{x.title}</strong><small>{x.sub}</small></span>
+              {x.href && <a className="btn sm" href={x.href}>{x.cta}<span className="sr-only">: {x.sub}</span></a>}
+            </li>
+          ))}
+        </ul>
+      ) : todo.length ? (
+        <p className="tf-muted">Nothing here for this filter.</p>
+      ) : (
+        <div className="ov-clear"><span><Icon name="check" size={22} /></span><p><strong>All clear.</strong> New submissions and drafts show up here.</p></div>
+      )}
+    </section>
+  );
+}
+
+function ActivityCard({ attempts, tests, marks, settled, nameOf }) {
+  const [kind, setKind] = useState('all');
+  const [what, setWhat] = useState('all');
+  const items = useMemo(() => [...attempts]
+    .sort((a, b) => Date.parse(b.submitted_at || b.started_at || 0) - Date.parse(a.submitted_at || a.started_at || 0))
+    .slice(0, 60)
+    .map((a) => {
+      const t = tests.find((x) => x.id === a.test_id);
+      const rows = marks.filter((m) => m.attempt_id === a.id);
+      const st = !a.submitted_at ? 'Writing' : settled(rows, (t?.questions || []).length) ? 'Marked' : 'Submitted';
+      return { a, t, st, kind: kindOf(t), what: st.toLowerCase() };
+    }), [attempts, tests, marks, settled]);
+  const shown = items.filter((x) => (kind === 'all' || x.kind === kind) && (what === 'all' || x.what === what));
+  const cats = [{ key: 'all', label: 'All' }, ...KINDS.map((k) => ({ key: k.key, label: k.plural }))];
+  return (
+    <section className="ov-card" aria-labelledby="ov-act">
+      <div className="ov-card-head">
+        <h2 id="ov-act">Recent activity</h2>
+        {items.length > 0 && (
+          <label className="ov-kind"><span className="sr-only">Show</span>
+            <select value={what} onChange={(e) => setWhat(e.target.value)}>
+              <option value="all">Everything</option>
+              <option value="writing">Writing now</option>
+              <option value="submitted">Submitted</option>
+              <option value="marked">Marked</option>
+            </select>
+          </label>
+        )}
+      </div>
+      <Chips cats={cats} list={items} value={kind} onChange={setKind} label="Type of work" field="kind" />
+      {shown.length ? (
+        <ul className="ov-feed ov-scroll">
+          {shown.map(({ a, t, st }) => (
+            <li key={a.id}>
+              <span className="ov-av" aria-hidden="true">{initials(nameOf(a))}</span>
+              <span className="ov-feed-text">
+                <strong>{nameOf(a)}</strong> <span>{st === 'Writing' ? 'started' : 'submitted'}</span> <span className="ov-feed-t">{t?.title || 'a paper'}</span>
+                <small>{t ? `${kindLabel(t)} · ` : ''}{ago(a.submitted_at || a.started_at)}</small>
+              </span>
+              <span className={`ov-st is-${st.toLowerCase()}`}>{st}</span>
+            </li>
+          ))}
+        </ul>
+      ) : items.length ? <p className="tf-muted">Nothing here for this filter.</p> : <p className="tf-muted">Nothing yet. When students join a test or homework, you see it here as it happens.</p>}
+    </section>
   );
 }
 

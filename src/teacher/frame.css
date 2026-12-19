@@ -528,3 +528,13 @@ select.tp2-chip-sel { min-height: 28px !important; padding: 0 28px 0 12px !impor
 .tp2-fact select, .tp2-fact > input { max-width: 100%; min-width: 0; }
 .tp2-due input { min-width: 0; width: 100%; max-width: 140px; }
 .tp2-fact .tp2-due input { width: 124px !important; max-width: 100%; font-size: .78rem; padding: 3px 4px; }
+
+/* Overview: filter chips and scrolling lists, so a busy school never scrolls the whole page */
+.ov-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.ov-chips button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: .84rem; font-weight: 600; color: var(--ink-2, #333); cursor: pointer; }
+.ov-chips button span { font-size: .74rem; font-weight: 700; color: var(--ink-3); }
+.ov-chips button[aria-pressed='true'] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.ov-chips button[aria-pressed='true'] span { color: rgba(255, 255, 255, .85); }
+.ov-chips button:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.ov-kind select { font: inherit; font-size: .84rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+.ov-scroll { max-height: 420px; overflow-y: auto; scrollbar-width: thin; }
