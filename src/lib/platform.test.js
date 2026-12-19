@@ -225,3 +225,16 @@ describe('class list with height, weight and date of birth', () => {
     expect(ageOn('2014-03-12', new Date(2026, 11, 19))).toBe(12);
   });
 });
+
+describe('classes grouped by grade', () => {
+  it('puts Class 6, 6, VI and Std 6 in one grade, and splits 6B', async () => {
+    const { gradeOf, splitClass } = await import('../teacher/util.js');
+    expect(['Class 6', '6', 'VI', 'Std 6'].map((n) => gradeOf(n).key)).toEqual(['Class 6', 'Class 6', 'Class 6', 'Class 6']);
+    expect(gradeOf('Nursery').key).toBe('Nursery');
+    expect(splitClass('6B')).toEqual({ name: 'Class 6', section: 'B' });
+    expect(splitClass('Class 10-c')).toEqual({ name: 'Class 10', section: 'C' });
+    expect(splitClass('VII a')).toEqual({ name: 'Class 7', section: 'A' });
+    expect(splitClass('8', 'd')).toEqual({ name: 'Class 8', section: 'D' });
+    expect(splitClass('Class 8')).toEqual({ name: 'Class 8', section: '' });
+  });
+});

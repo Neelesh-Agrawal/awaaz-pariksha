@@ -23,6 +23,7 @@ import { BrandMark, VoiceDock, PageHead, Empty, Stat, StatusBar, useOnline, useA
 import { toast, confirmDialog } from '../ui/feedback.jsx';
 import { SignIn, Onboard, Profile } from './pages/Account.jsx';
 import ClassPage from './pages/ClassPage.jsx';
+import { gradeOf, splitClass } from './util.js';
 import NewTest from './pages/NewTest.jsx';
 import TestPage from './pages/TestPage.jsx';
 import './teacher.css';
@@ -293,14 +294,14 @@ export default function TeacherApp() {
       return '';
     }
     if (cmd.type === 'createClass') {
-      const dup = d.classes.find((c) => clean2(`${c.name} ${c.section || ''}`) === clean2(`${cmd.name} ${cmd.section}`));
+      const dup = d.classes.find((c) => gradeOf(c.name).key === gradeOf(cmd.name).key && clean2(c.section || '') === clean2(cmd.section || ''));
       if (dup) {
         lastClass.current = dup.id;
         go(`/class/${dup.id}`);
         return `${className(dup)} is already there. Opening it.`;
       }
       return store
-        .createClass({ name: cmd.name, section: cmd.section })
+        .createClass({ name: d.classes.find((c) => gradeOf(c.name).key === gradeOf(cmd.name).key)?.name || cmd.name, section: cmd.section })
         .then(async (c) => {
           await reload();
           lastClass.current = c.id;
@@ -557,13 +558,18 @@ function RejoinRequests({ store, data, say, reload }) {
 
 const initialsOf = (name = '') => name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
+const nextSection = (list) => {
+  const used = new Set(list.map((c) => (c.section || '').toUpperCase()));
+  for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') if (!used.has(ch)) return ch;
+  return '';
+};
+
 function ClassesTab({ store, data, say, reload }) {
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(null); // null, or { name, section } to start the dialog with
   const [q, setQ] = useState('');
-  const [sort, setSort] = useState('name');
   const { classes, counts, loaded, tests, attempts } = data;
   useEffect(() => {
-    if (loaded && window.location.hash === '#add') setAdding(true);
+    if (loaded && window.location.hash === '#add') setAdding({});
   }, [loaded]);
   if (!loaded) return <div className="tf-skel" style={{ height: 320 }} />;
   const totalStudents = Object.values(counts).reduce((a, b) => a + (b || 0), 0);
@@ -572,13 +578,23 @@ function ClassesTab({ store, data, say, reload }) {
     sub: attempts.filter((a) => a.submitted_at && tests.some((t) => t.id === a.test_id && t.class_id === c.id)).length,
     kids: counts[c.id] ?? 0,
   });
-  const words = q.trim().toLowerCase();
-  const shown = classes
-    .filter((c) => !words || className(c).toLowerCase().includes(words))
-    .map((c) => ({ c, ...stat(c) }))
-    .sort((a, b) => (sort === 'students' ? b.kids - a.kids : sort === 'live' ? b.live - a.live : className(a.c).localeCompare(className(b.c), 'en', { numeric: true })));
+  const words = q.trim().toLowerCase().replace(/\s+/g, ' ');
+  const matches = (c) => !words || className(c).toLowerCase().includes(words) || `${gradeOf(c.name).num}${c.section}`.toLowerCase() === words.replace(/\s/g, '');
+  const groups = [];
+  for (const c of classes) {
+    const g = gradeOf(c.name);
+    let grp = groups.find((x) => x.key === g.key);
+    if (!grp) groups.push((grp = { key: g.key, num: g.num, all: [] }));
+    grp.all.push({ c, ...stat(c) });
+  }
+  groups.sort((a, b) => a.num - b.num || a.key.localeCompare(b.key));
+  for (const g of groups) {
+    g.all.sort((a, b) => (a.c.section || '').localeCompare(b.c.section || '', 'en', { numeric: true }));
+    g.shown = g.all.filter((x) => matches(x.c));
+  }
+  const visible = groups.filter((g) => g.shown.length);
   const close = () => {
-    setAdding(false);
+    setAdding(null);
     if (window.location.hash === '#add') window.history.replaceState(null, '', window.location.pathname);
   };
   return (
@@ -586,43 +602,53 @@ function ClassesTab({ store, data, say, reload }) {
       <div className="tl-head">
         <div>
           <h1>Classes</h1>
-          <p>{classes.length ? `${classes.length} ${classes.length === 1 ? 'class' : 'classes'} · ${totalStudents} students. ` : ''}Students join a test by saying their name or roll number, which is matched to their class list.</p>
+          <p>{classes.length ? `${groups.length} ${groups.length === 1 ? 'grade' : 'grades'} · ${classes.length} ${classes.length === 1 ? 'section' : 'sections'} · ${totalStudents} students. ` : ''}Students join a test by saying their name or roll number, which is matched to their class list.</p>
         </div>
-        <div className="tl-actions"><button type="button" className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} /> Add class</button></div>
+        <div className="tl-actions"><button type="button" className="btn primary" onClick={() => setAdding({})}><Icon name="plus" size={18} /> Add class</button></div>
       </div>
       {classes.length > 0 && (
         <>
           <div className="tl-bar">
-            <label className="tl-find"><Icon name="search" size={18} /><span className="sr-only">Find a class</span><input type="search" placeholder="Find a class" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-            <label className="tl-sort"><span>Sort by</span>
-              <select value={sort} onChange={(e) => setSort(e.target.value)}>
-                <option value="name">Name</option>
-                <option value="students">Most students</option>
-                <option value="live">Most live tests</option>
-              </select>
-            </label>
+            <label className="tl-find"><Icon name="search" size={18} /><span className="sr-only">Find a class</span><input type="search" placeholder="Find a class, like 6B" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+            {groups.length > 1 && (
+              <nav className="cg-jump" aria-label="Jump to a grade">
+                {groups.map((g) => <a key={g.key} href={`#grade-${g.num}`} onClick={(e) => { e.preventDefault(); document.getElementById(`grade-${g.num}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{g.num < 1000 ? g.num : g.key}</a>)}
+              </nav>
+            )}
           </div>
-          <div className="tl-table-card">
-            <table className="tl-table tl-classes">
-              <thead><tr><th>Class</th><th>Students</th><th>Live tests</th><th>Submitted</th><th><span className="sr-only">Open</span></th></tr></thead>
-              <tbody>
-                {shown.map(({ c, kids, live, sub }) => (
-                  <tr key={c.id}>
-                    <td className="tl-title">
-                      <a href={`/teacher/class/${c.id}`} className="tl-class-link">
-                        <span className="tl-mono" aria-hidden="true">{(c.name.match(/\d+/) || [c.name[0]])[0]}{c.section}</span>
-                        <span>{className(c)}</span>
-                      </a>
-                    </td>
-                    <td data-label="Students" className="tl-num">{kids || <span className="tl-warn">No students yet</span>}</td>
-                    <td data-label="Live tests" className="tl-num">{live || '—'}</td>
-                    <td data-label="Submitted" className="tl-num">{sub || '—'}</td>
-                    <td className="tl-go" aria-hidden="true"><Icon name="chevron" size={18} /></td>
-                  </tr>
-                ))}
-                {!shown.length && <tr className="tl-empty-row"><td colSpan={5}>No class matches “{q}”.</td></tr>}
-              </tbody>
-            </table>
+          <div className="cg-list">
+            {visible.map((g) => {
+              const kids = g.all.reduce((a, x) => a + x.kids, 0);
+              return (
+                <section key={g.key} id={`grade-${g.num}`} className="cg-grade" aria-labelledby={`grade-h-${g.num}`}>
+                  <header className="cg-head">
+                    <h2 id={`grade-h-${g.num}`}>{g.key}</h2>
+                    <span className="cg-meta">{g.all.length} {g.all.length === 1 ? 'section' : 'sections'} · {kids} {kids === 1 ? 'student' : 'students'}</span>
+                  </header>
+                  <ul className="cg-secs">
+                    {g.shown.map(({ c, kids: n, live, sub }) => (
+                      <li key={c.id}>
+                        <a className="cg-sec" href={`/teacher/class/${c.id}`} aria-label={`${className(c)}: ${n} students, ${live} live tests, ${sub} submitted`}>
+                          <span className="cg-letter">{c.section || '–'}</span>
+                          <span className="cg-stats">
+                            <span>{n ? <><b>{n}</b> students</> : <span className="tl-warn">No students yet</span>}</span>
+                            <span><b>{live}</b> live · <b>{sub}</b> submitted</span>
+                          </span>
+                        </a>
+                      </li>
+                    ))}
+                    {!words && (
+                      <li>
+                        <button type="button" className="cg-sec cg-add" onClick={() => setAdding({ name: g.all[0].c.name, section: nextSection(g.all.map((x) => x.c)) })}>
+                          <Icon name="plus" size={18} /><span>Add section{nextSection(g.all.map((x) => x.c)) ? ` ${nextSection(g.all.map((x) => x.c))}` : ''}</span>
+                        </button>
+                      </li>
+                    )}
+                  </ul>
+                </section>
+              );
+            })}
+            {!visible.length && <p className="tf-muted">No class matches “{q}”.</p>}
           </div>
         </>
       )}
@@ -631,7 +657,7 @@ function ClassesTab({ store, data, say, reload }) {
           title="No classes yet"
           action={
             <span className="t-row">
-              <button type="button" className="btn primary" onClick={() => setAdding(true)}>Add a class</button>
+              <button type="button" className="btn primary" onClick={() => setAdding({})}>Add a class</button>
               <button type="button" className="btn" onClick={async () => { try { const r = await seedDemo(store); say(`Demo class and backup test added. Test code ${r.code}.`); reload(); } catch (e) { say(e.message); } }}>
                 Add the demo class and backup test
               </button>
@@ -641,25 +667,28 @@ function ClassesTab({ store, data, say, reload }) {
           Add your first class, then paste or upload its list of students. Or start with a ready demo class.
         </Empty>
       )}
-      {adding && <AddClassDialog store={store} classes={classes} say={say} onClose={close} />}
+      {adding && <AddClassDialog store={store} classes={classes} say={say} onClose={close} start={adding} />}
     </>
   );
 }
 
-function AddClassDialog({ store, classes, say, onClose }) {
-  const [name, setName] = useState('');
-  const [section, setSection] = useState('');
+function AddClassDialog({ store, classes, say, onClose, start = {} }) {
+  const [name, setName] = useState(start.name || '');
+  const [section, setSection] = useState(start.section || '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
-    const n = name.trim();
-    const sec = section.trim();
-    if (!n) return setErr('Enter the class, for example “Class 8”.');
-    if (classes.some((c) => c.name.toLowerCase() === n.toLowerCase() && (c.section || '').toLowerCase() === sec.toLowerCase())) return setErr(`${n}${sec ? ` ${sec}` : ''} is already in your list.`);
+    if (!name.trim()) return setErr('Enter the class, for example “Class 8” or “8B”.');
+    const { name: n, section: sec } = splitClass(name, section);
+    // A new section joins its grade under the grade's existing name ("Class 6", not "6").
+    const g = gradeOf(n);
+    const same = classes.find((c) => gradeOf(c.name).key === g.key);
+    const finalName = same && g.num < 1000 ? same.name : n;
+    if (classes.some((c) => gradeOf(c.name).key === g.key && (c.section || '').toLowerCase() === sec.toLowerCase())) return setErr(`${finalName}${sec ? ` ${sec}` : ''} is already in your list.`);
     setBusy(true);
     try {
-      const c = await store.createClass({ name: n, section: sec });
+      const c = await store.createClass({ name: finalName, section: sec });
       say(`Added ${className(c)}.`);
       onClose();
       go(`/class/${c.id}`);
@@ -669,14 +698,14 @@ function AddClassDialog({ store, classes, say, onClose }) {
     }
   };
   return (
-    <Modal title="Add a class" onClose={onClose}>
+    <Modal title={start.name ? `Add a section to ${start.name}` : 'Add a class'} onClose={onClose}>
       <form onSubmit={submit} noValidate className="tf-dlg-form">
         <div className="tf-dlg-row">
-          <label className="field">Class<input required placeholder="e.g. Class 8" value={name} onChange={(e) => { setErr(''); setName(e.target.value); }} /></label>
-          <label className="field">Section<input placeholder="Optional, e.g. B" value={section} onChange={(e) => { setErr(''); setSection(e.target.value); }} /></label>
+          <label className="field">Class<input required placeholder="e.g. Class 8, or 8B" value={name} onChange={(e) => { setErr(''); setName(e.target.value); }} /></label>
+          <label className="field">Section<input placeholder="Optional, e.g. B" value={section} autoFocus={!!start.name} onChange={(e) => { setErr(''); setSection(e.target.value); }} /></label>
         </div>
         {err && <p className="tf-dlg-err" role="alert">{err}</p>}
-        <p className="tf-muted" style={{ margin: 0 }}>Next you add its students: one by one, by pasting a list, or from a file.</p>
+        <p className="tf-muted" style={{ margin: 0 }}>Sections of the same class sit together. Next you add its students: one by one, by pasting a list, or from a file.</p>
         <div className="tf-dlg-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button className="btn primary" disabled={busy}>{busy ? 'Adding…' : 'Add class'}</button>
