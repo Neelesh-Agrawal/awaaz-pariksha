@@ -9,6 +9,8 @@ const KEY = 'awaazPariksha.platform.v1';
 
 const uid = () =>
   (globalThis.crypto?.randomUUID?.() || `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+/** Height, weight and date of birth that a row gives (null clears one; missing keeps it). */
+const detailsOf = (r = {}) => Object.fromEntries(['height_cm', 'weight_kg', 'dob'].filter((k) => r[k] !== undefined).map((k) => [k, r[k] === '' ? null : r[k]]));
 
 export function randomCode(taken = new Set()) {
   for (let i = 0; i < 200; i++) {
@@ -125,24 +127,24 @@ export function createLocalStore(storage = globalThis.localStorage) {
         db.students = db.students.filter((x) => x.class_id !== classId || want.has(x.roll));
         for (const r of rows) {
           const old = db.students.find((x) => x.class_id === classId && x.roll === r.roll);
-          if (old) old.name = r.name;
-          else db.students.push({ id: uid(), class_id: classId, roll: r.roll, name: r.name });
+          if (old) Object.assign(old, { name: r.name }, detailsOf(r));
+          else db.students.push({ id: uid(), class_id: classId, roll: r.roll, name: r.name, ...detailsOf(r) });
         }
         return db.students.filter((x) => x.class_id === classId);
       });
     },
-    async addStudent(classId, { roll, name }) {
+    async addStudent(classId, { roll, name, ...more }) {
       return change((db) => {
         needTeacher(db);
         const r = String(roll).trim();
         if (db.students.some((x) => x.class_id === classId && x.roll === r)) throw new Error(`Roll ${r} is already in this class.`);
-        const st = { id: uid(), class_id: classId, roll: r, name: String(name).trim() };
+        const st = { id: uid(), class_id: classId, roll: r, name: String(name).trim(), ...detailsOf(more) };
         db.students.push(st);
         return st;
       });
     },
     /** Change a student's roll number or name. Past test records stay linked (they use the id). */
-    async updateStudent(id, { roll, name }) {
+    async updateStudent(id, { roll, name, ...more }) {
       return change((db) => {
         needTeacher(db);
         const st = db.students.find((x) => x.id === id);
@@ -153,6 +155,7 @@ export function createLocalStore(storage = globalThis.localStorage) {
         if (db.students.some((x) => x.class_id === st.class_id && x.id !== id && x.roll === r)) throw new Error(`Roll ${r} is already in this class.`);
         st.roll = r;
         st.name = n;
+        Object.assign(st, detailsOf(more));
         return { ...st };
       });
     },

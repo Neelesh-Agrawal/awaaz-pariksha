@@ -7,6 +7,9 @@ const fail = (error, what) => {
   if (error) throw new Error(`${what}: ${error.message || error}`);
 };
 
+/** Height, weight and date of birth that a row gives (null clears one; missing keeps it). */
+const detailsOf = (r = {}) => Object.fromEntries(['height_cm', 'weight_kg', 'dob'].filter((k) => r[k] !== undefined).map((k) => [k, r[k] === '' ? null : r[k]]));
+
 export async function createSupabaseStore(url, anonKey) {
   const { createClient } = await import('@supabase/supabase-js');
   const sb = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -100,30 +103,31 @@ export async function createSupabaseStore(url, anonKey) {
       for (const x of cur.filter((c) => !want.has(c.roll))) await this.removeStudent(x.id, x.name);
       for (const r of rows) {
         const old = byRoll.get(r.roll);
-        if (old && old.name !== r.name) {
-          const { error } = await sb.from('students').update({ name: r.name }).eq('id', old.id);
+        const more = detailsOf(r);
+        if (old && (old.name !== r.name || Object.keys(more).some((k) => String(more[k] ?? '') !== String(old[k] ?? '')))) {
+          const { error } = await sb.from('students').update({ name: r.name, ...more }).eq('id', old.id);
           fail(error, 'Saving the class list');
         }
       }
-      const add = rows.filter((r) => !byRoll.has(r.roll)).map((r) => ({ class_id: classId, roll: r.roll, name: r.name }));
+      const add = rows.filter((r) => !byRoll.has(r.roll)).map((r) => ({ class_id: classId, roll: r.roll, name: r.name, height_cm: null, weight_kg: null, dob: null, ...detailsOf(r) }));
       if (add.length) {
         const { error } = await sb.from('students').insert(add);
         fail(error, 'Saving the class list');
       }
       return this.listStudents(classId);
     },
-    async addStudent(classId, { roll, name }) {
-      const { data, error } = await sb.from('students').insert({ class_id: classId, roll: String(roll).trim(), name: String(name).trim() }).select().single();
+    async addStudent(classId, { roll, name, ...more }) {
+      const { data, error } = await sb.from('students').insert({ class_id: classId, roll: String(roll).trim(), name: String(name).trim(), ...detailsOf(more) }).select().single();
       if (error && /duplicate|unique/i.test(error.message)) throw new Error(`Roll ${roll} is already in this class.`);
       fail(error, 'Adding the student');
       return data;
     },
     /** Change a student's roll number or name. Past test records stay linked (they use the id). */
-    async updateStudent(id, { roll, name }) {
+    async updateStudent(id, { roll, name, ...more }) {
       const r = String(roll).trim();
       const n = String(name).trim();
       if (!r || !n) throw new Error('Enter a roll number and a name.');
-      const { data, error } = await sb.from('students').update({ roll: r, name: n }).eq('id', id).select().single();
+      const { data, error } = await sb.from('students').update({ roll: r, name: n, ...detailsOf(more) }).eq('id', id).select().single();
       if (error && /duplicate|unique/i.test(error.message)) throw new Error(`Roll ${r} is already in this class.`);
       fail(error, 'Saving the student');
       return data;

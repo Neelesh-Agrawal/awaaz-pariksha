@@ -199,3 +199,29 @@ describe('one-device store', () => {
     for (let i = 0; i < 50; i++) expect(taken.has(randomCode(taken))).toBe(false);
   });
 });
+
+describe('class list with height, weight and date of birth', () => {
+  it('reads a header row in any order, with units and Indian dates', async () => {
+    const { parseClassList } = await import('./classList.js');
+    const { rows, problems } = parseClassList('Name\tRoll No\tDOB\tWeight\tHeight\nRiya Sharma\t14\t12/03/2014\t36 kg\t142 cm\nKavya Iyer\t15\t\t\t1.38');
+    expect(problems).toEqual([]);
+    expect(rows).toEqual([
+      { roll: '14', name: 'Riya Sharma', height_cm: 142, weight_kg: 36, dob: '2014-03-12' },
+      { roll: '15', name: 'Kavya Iyer', height_cm: 138 },
+    ]);
+  });
+  it('reads details after the name without a header, and flags bad values', async () => {
+    const { parseClassList } = await import('./classList.js');
+    expect(parseClassList('14, Riya Sharma, 142, 36, 12 March 2014').rows[0]).toEqual({ roll: '14', name: 'Riya Sharma', height_cm: 142, weight_kg: 36, dob: '2014-03-12' });
+    expect(parseClassList('14, Riya Sharma').rows[0]).toEqual({ roll: '14', name: 'Riya Sharma' });
+    const bad = parseClassList('Roll, Name, Height, Date of birth\n14, Riya, 900, 31/02/2014');
+    expect(bad.problems.join(' ')).toMatch(/height "900"/);
+    expect(bad.problems.join(' ')).toMatch(/date of birth "31\/02\/2014"/);
+  });
+  it('reads Excel day numbers as dates and works out age', async () => {
+    const { parseDob, ageOn } = await import('./classList.js');
+    expect(parseDob('41710')).toBe('2014-03-12');
+    expect(parseDob('2014-03-12')).toBe('2014-03-12');
+    expect(ageOn('2014-03-12', new Date(2026, 11, 19))).toBe(12);
+  });
+});
