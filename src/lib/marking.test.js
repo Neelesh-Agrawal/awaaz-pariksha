@@ -51,11 +51,49 @@ describe('checkMarks', () => {
     expect(out[1].ai_marks).toBe(0);
     expect(out[1].ai_detail.flags[0]).toMatch(/did not lock/);
   });
+  it('counts one idea once: the same words cannot earn two points', () => {
+    const ai = { questions: [{ q: 1, feedback: '', overall: 'Understands the idea.', extra: [], points: [
+      { index: 0, awarded: 2, evidence: 'green plants make their own food', reason: '' },
+      { index: 1, awarded: 1, evidence: 'plants make their own food', reason: 'same idea again' },
+      { index: 2, awarded: 1, evidence: 'green plants make their own food', reason: 'same quote' },
+    ] }] };
+    const out = checkMarks({ questions, answers: [answer1, '', ''], choices: [] }, ai);
+    expect(out[0].ai_marks).toBe(2);
+    expect(out[0].ai_detail.points[1].flag).toMatch(/counts once/);
+    expect(out[0].ai_detail.points[2].flag).toMatch(/counts once/);
+    expect(out[0].ai_detail.overall).toBe('Understands the idea.');
+  });
+  it('keeps a correct idea that is not in the guide, with a real quote, inside the cap', () => {
+    const ai = { questions: [{ q: 1, feedback: '', overall: '', points: [
+      { index: 0, awarded: 2, evidence: 'green plants make their own food', reason: '' },
+      { index: 1, awarded: 1, evidence: 'sunlight, water and carbon dioxide', reason: '' },
+      { index: 2, awarded: 0, evidence: '', reason: '' },
+    ], extra: [
+      { point: 'Uses chlorophyll', awarded: 1, evidence: 'make their own food', reason: 'overlaps' },
+      { point: 'Made up', awarded: 1, evidence: 'mitochondria power the cell', reason: '' },
+    ] }] };
+    const out = checkMarks({ questions, answers: [answer1, '', ''], choices: [] }, ai);
+    expect(out[0].ai_detail.extra[0]).toMatchObject({ awarded: 0 });
+    expect(out[0].ai_detail.extra[0].flag).toMatch(/counts once/);
+    expect(out[0].ai_detail.extra[1]).toMatchObject({ awarded: 0 });
+    expect(out[0].ai_marks).toBe(3);
+  });
+  it('lets a new idea fill the room left, never past the question marks', () => {
+    const q2 = [{ type: 'text', text: 'Q', marks: 2, rubric: [{ point: 'a', marks: 2 }] }];
+    const ans = 'plants need light. roots take up water from the soil.';
+    const ai = { questions: [{ q: 1, feedback: '', overall: '', points: [{ index: 0, awarded: 1.5, evidence: 'plants need light', reason: '' }],
+      extra: [{ point: 'Roots take water', awarded: 1, evidence: 'roots take up water', reason: '' }] }] };
+    const out = checkMarks({ questions: q2, answers: [ans] }, ai);
+    expect(out[0].ai_detail.extra[0].awarded).toBe(0.5);
+    expect(out[0].ai_marks).toBe(2);
+  });
   it('builds a prompt with only answered written questions', () => {
     const p = buildMarkPrompt({ questions, answers: [answer1, '', ''] });
     expect(p.count).toBe(1);
     expect(JSON.parse(p.user).questions[0]).toMatchObject({ q: 1, student_answer: answer1 });
     expect(p.system).toMatch(/word for word/);
+    expect(p.system).toMatch(/Mark by meaning/);
+    expect(p.system).toMatch(/One idea counts once/);
   });
 });
 

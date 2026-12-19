@@ -80,7 +80,7 @@ export function buildPaperPrompt(input) {
     '3. Test understanding of concepts, not memorised wording: ask why, how, compare, explain, give an example, apply to a situation.',
     '4. Keep each question short and clear when read aloud: one idea per question, plain words.',
     '5. Marks of all questions must add up exactly to the total. For each question, the rubric marks must add up exactly to that question\'s marks.',
-    '6. Written questions ("text"): options = [], answer_index = -1, a rubric of 1-4 points a teacher can check in a spoken answer, and a short model answer.',
+    '6. Written questions ("text"): options = [], answer_index = -1, a rubric with one point per mark (2 marks = 2 points of 1 mark, at most 8 points, a 0.5 point for half marks); each point is a separate, relevant idea a teacher can check in a spoken answer, and no two points say the same thing; and a short model answer.',
     '7. Multiple-choice questions ("mcq"): exactly 4 short options that sound different when read aloud, answer_index 0-3, rubric = one point for the correct option, model_answer = the correct option.',
     '8. chapter = which given chapter it tests; concept = the idea it checks, in 2-6 words.',
     `9. Write questions, options and model answers in ${LANGUAGE_NAMES[i.language]}.`,

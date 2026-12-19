@@ -8,6 +8,9 @@
 //   3. Marks are clamped to each point's maximum, in half-mark steps.
 //   4. The AI only suggests. The teacher approves or changes every mark.
 //   5. The student's answer is never rewritten, by AI or by code.
+//   6. The marking guide is a guide, not a word list: marks go for meaning. One idea said in
+//      several ways counts once (code refuses the same words earning two points), and a correct,
+//      relevant idea that is not in the guide can be suggested as an extra, inside the cap.
 
 export const MARK_SCHEMA = {
   type: 'object',
@@ -19,9 +22,24 @@ export const MARK_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['q', 'points', 'feedback'],
+        required: ['q', 'points', 'extra', 'overall', 'feedback'],
         properties: {
           q: { type: 'integer' },
+          extra: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['point', 'awarded', 'evidence', 'reason'],
+              properties: {
+                point: { type: 'string' },
+                awarded: { type: 'number' },
+                evidence: { type: 'string' },
+                reason: { type: 'string' },
+              },
+            },
+          },
+          overall: { type: 'string' },
           points: {
             type: 'array',
             items: {
@@ -75,9 +93,15 @@ export function buildMarkPrompt({ questions, answers, subject = '', language = '
     'You suggest marks for a school test taken by a blind student who answered by voice.',
     'The answer text came from speech recognition, so ignore spelling, grammar, filler words, repeated words and words that sound alike (for example "sell" for "cell") when the meaning is clear.',
     '"unsure_words" lists words the speech recogniser was unsure of, with what else it heard. If the other hearing fits the meaning, treat it as what the student said.',
-    'Mark each marking point on its own. Give marks only for what the answer actually says. Do not reward what the student might have meant but did not say.',
+    'The marking points are a guide, not a list of words to find. Mark by meaning: give a point when the answer says that idea in any words, and judge the overall understanding of the question and whether the concept is applied correctly.',
+    'Usually each marking point is one separate idea worth its marks; an answer worth N marks needs N relevant, different ideas.',
+    'One idea counts once. Students often say the same idea in different ways to make it look like several points: if two sentences say the same thing, they earn one point only. Never use the same words as evidence for two points.',
+    'Words that do not answer the question earn nothing, however many there are.',
+    'Give marks only for what the answer actually says. Do not reward what the student might have meant but did not say.',
     'For every point with marks above 0, "evidence" must be copied word for word from the student answer: a short exact quote of 2 to 15 words. Never write evidence in your own words. If the point is not met, awarded is 0 and evidence is "".',
     'Partial marks are allowed in steps of 0.5, never above the marks for that point.',
+    '"extra": after marking the points, read the answer again for correct ideas that answer the question but match none of the marking points (the guide cannot list every right answer). List each such idea with an exact quote and up to 1 mark. Do not list an idea that repeats a point already given, or one that is wrong or off the question. If there is none, "extra" is []. The teacher decides whether to keep it.',
+    '"overall" is one short sentence for the teacher on how well the student understood the question and applied the concept.',
     '"reason" is one short sentence for the teacher. "feedback" is one or two short, kind sentences for the student: what was good, and what was missing.',
     `The test language is ${language}. Write reason and feedback in simple English.`,
   ].join('\n');
@@ -130,6 +154,11 @@ export function checkMarks({ questions, answers = [], choices = [] }, ai) {
       };
     }
     const flags = [];
+    const used = []; // [flattened quote, point number] already earning marks
+    const overlap = (ev) => {
+      const f = flatten(ev);
+      return used.find(([u]) => f && (u.includes(f) || f.includes(u)));
+    };
     const points = rubric.map((r, k) => {
       const pmax = Number(r.marks) || 0;
       const p = (got.points || []).find((x) => Number(x.index) === k);
@@ -137,19 +166,44 @@ export function checkMarks({ questions, answers = [], choices = [] }, ai) {
       let awarded = clamp(half(p.awarded), 0, pmax);
       let flag = '';
       const evidence = String(p.evidence || '').trim();
+      const twice = awarded > 0 && evidence ? overlap(evidence) : null;
       if (awarded > 0 && !evidence) {
         awarded = 0;
         flag = 'No quote from the answer, so no marks.';
       } else if (awarded > 0 && !quoteFound(answer, evidence)) {
         awarded = 0;
         flag = 'The quote is not in the answer, so no marks.';
+      } else if (twice) {
+        awarded = 0;
+        flag = `The same words already earned point ${twice[1]}: one idea counts once.`;
       }
       if (Number(p.awarded) > pmax) flag = flag || `The AI gave more than ${pmax}; capped.`;
       if (flag) flags.push(`Point ${k + 1}: ${flag}`);
+      if (awarded > 0) used.push([flatten(evidence), k + 1]);
       return { point: r.point, max: pmax, awarded, evidence: awarded > 0 ? evidence : '', reason: String(p.reason || ''), flag };
     });
-    const total = clamp(half(sum(points.map((p) => p.awarded))), 0, max || Infinity);
-    return { question_no, max, ai_marks: total, ai_detail: { kind: 'written', points, feedback: String(got.feedback || ''), flags } };
+    // Correct ideas that are not in the guide: kept only with a real, new quote, and only inside the cap.
+    let room = Math.max(0, (max || 0) - sum(points.map((p) => p.awarded)));
+    const extra = (Array.isArray(got.extra) ? got.extra : []).slice(0, 4).map((x) => {
+      const evidence = String(x?.evidence || '').trim();
+      let awarded = clamp(half(x?.awarded), 0, 1);
+      let flag = '';
+      if (awarded > 0 && (!evidence || !quoteFound(answer, evidence))) {
+        awarded = 0;
+        flag = 'The quote is not in the answer, so no marks.';
+      } else if (awarded > 0 && overlap(evidence)) {
+        awarded = 0;
+        flag = 'Same idea as a marking point already given: one idea counts once.';
+      } else if (awarded > room) {
+        awarded = half(Math.floor(room * 2) / 2);
+        flag = awarded ? 'Reduced so the question stays within its marks.' : 'The question already has full marks.';
+      }
+      room -= awarded;
+      if (awarded > 0) used.push([flatten(evidence), 'extra']);
+      return { point: String(x?.point || '').slice(0, 300), awarded, evidence: awarded > 0 ? evidence : '', reason: String(x?.reason || ''), flag };
+    }).filter((x) => x.point);
+    const total = clamp(half(sum(points.map((p) => p.awarded)) + sum(extra.map((x) => x.awarded))), 0, max || Infinity);
+    return { question_no, max, ai_marks: total, ai_detail: { kind: 'written', points, extra, overall: String(got.overall || ''), feedback: String(got.feedback || ''), flags } };
   });
 }
 

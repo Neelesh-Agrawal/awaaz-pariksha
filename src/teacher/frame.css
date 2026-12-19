@@ -471,3 +471,5 @@ select.tp2-chip-sel { min-height: 28px !important; padding: 0 28px 0 12px !impor
 .tp2-tags b { color: var(--ink-2); font-weight: 600; }
 .tp2-q .tp-q-remove { margin-left: 0; justify-self: end; font-size: .88rem; }
 .tp2-opts-edit { margin-left: 0; }
+
+.tp2-guide-tip { margin: 0 0 10px; font-size: .86rem; color: var(--ink-3, #555); line-height: 1.45; }

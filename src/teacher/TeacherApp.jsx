@@ -1278,7 +1278,7 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
                   {choices[i]?.sel == null && <li className="muted">No option chosen.</li>}
                 </ul>
               ) : (
-                <AnswerText text={answers[i]} quotes={(det.points || []).map((p) => p.evidence).filter(Boolean)} doubts={(sub?.doubts || []).filter((d) => d.q === n)} />
+                <AnswerText text={answers[i]} quotes={[...(det.points || []), ...(det.extra || [])].map((p) => p.evidence).filter(Boolean)} doubts={(sub?.doubts || []).filter((d) => d.q === n)} />
               )}
               <Recordings store={store} q={n} clips={clips.filter((c) => c.question_no === n)} />
 
@@ -1293,9 +1293,17 @@ function MarkReview({ store, testId, attemptId, data, say, reload }) {
                         <td>{p.evidence ? <q>{p.evidence}</q> : <span className="muted">—</span>}{p.flag && <span className="t-flag">{p.flag}</span>}</td>
                       </tr>
                     ))}
+                    {(det.extra || []).map((p, k) => (
+                      <tr key={`x${k}`} className="t-extra">
+                        <td><span className="t-extra-tag">Not in the guide</span> {p.point}{p.reason && <span className="t-reason">{p.reason}</span>}</td>
+                        <td className="t-num"><strong>{fmt(p.awarded)}</strong></td>
+                        <td>{p.evidence ? <q>{p.evidence}</q> : <span className="muted">—</span>}{p.flag && <span className="t-flag">{p.flag}</span>}</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               )}
+              {det.overall && <p className="t-overall"><span>Understanding</span>{det.overall}</p>}
               {(det.flags || []).filter((f) => !/^Point \d/.test(f)).map((f) => <p key={f} className="t-flag">{f}</p>)}
               {det.feedback && <p className="t-feedback"><span>Feedback for the student</span>{det.feedback}</p>}
 

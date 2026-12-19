@@ -34,7 +34,7 @@ const GUIDE_SCHEMA = {
 };
 const GUIDE_SYSTEM = `You write marking guides for a teacher's existing question paper. The students are blind and answer by voice; the teacher marks with your guide.
 Never change, reorder or add questions. Return exactly one item per question, in the same order.
-For a spoken-answer question: 1 to 4 marking points, each one thing a good answer says, checkable from the student's words; the points' marks add up EXACTLY to the question's marks (halves allowed); a short model answer in simple words; answer_index -1.
+For a spoken-answer question: one marking point per mark (a 2-mark question has 2 points of 1 mark, a 4-mark question 4 points; at most 8 points; use a 0.5 point for half marks). Each point is a separate idea a good answer must have, relevant to the question and checkable from the student's words; no two points may say the same thing. The points' marks add up EXACTLY to the question's marks. A short model answer in simple words; answer_index -1.
 For a multiple-choice question: answer_index is the 0-based index of the correct option; one marking point "Chooses <the correct option>" worth all the marks; model_answer is the correct option's text.
 concept: 2 to 4 words naming what the question tests. If you are unsure of the correct answer, still give your best answer; the teacher checks it.`;
 

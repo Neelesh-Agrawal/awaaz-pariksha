@@ -525,6 +525,7 @@ export default function TestPage({ store, id, reload }) {
                       </div>
                     ) : (
                       <div className="tp2-guide-in">
+                        <p className="tp2-guide-tip">One point per mark: a {Number(q.marks) || 1}-mark answer needs {Number(q.marks) || 1} different, relevant {Number(q.marks) === 1 ? 'idea' : 'ideas'}. The guide is a guide: the AI marks by meaning, counts an idea said twice only once, and can suggest a correct idea you did not list. You decide every mark.</p>
                         {q.rubric.map((r, j) => (
                           <div key={j} className="tp-point">
                             <input value={r.point} placeholder="What a good answer says" aria-label={`Marking point ${j + 1}`} onChange={(e) => editQ(k, { rubric: q.rubric.map((x, i) => (i === j ? { ...x, point: e.target.value } : x)) })} />
