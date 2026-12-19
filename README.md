@@ -24,7 +24,7 @@ Everything works by click and by voice, on both sides.
 | **AI mark suggestions with evidence**: for each marking point the AI must quote the student's own words; code rejects quotes that are not in the answer. The teacher accepts or changes every mark | A **seal code** at submit proves what was sent |
 | Listen to the **student's own voice** for any sentence; each recording is checked against its sealed hash | **My results**: marks and feedback, shown and read aloud |
 | Results per test; analytics by question; "teach again: most missed marking points" | Spoken guide in English, Hindi, Tamil, Malayalam, Telugu or Kannada (a dropdown, or say the language); it only offers languages the device can speak |
-| Voice on every page, several instructions at once: "create class 6 B and then a new test for it", "add one more question", "question 2 is worth 4 marks", "publish this test", "how did the class do" | Practice paper with no marks and nothing sent; results as report cards |
+| Voice on every page, several instructions at once: "create class 6 B and then a new test for it", "add one more question", "question 2 is worth 4 marks", "publish this test", "how did the class do" | Practice: the built-in paper stays on the device; practice on a teacher's paper is shared with that teacher; results as report cards |
 
 ## Why it can be trusted
 
@@ -278,7 +278,7 @@ After submission, **Print answer sheet** and **Print activity log** open Chrome'
 
 ## Testing
 
-`npm test` runs 278 tests, including the full voice flow with a fake recogniser: dictation, editing, multiple choice pick → think → change → lock, review marks, thinking time with no reminders, the timer with compensatory time, and the paper parser on CBSE, NEET, Hindi and Tamil layouts.
+`npm test` runs 293 tests, including the full voice flow with a fake recogniser: dictation, editing, multiple choice pick → think → change → lock, review marks, thinking time with no reminders, the timer with compensatory time, and the paper parser on CBSE, NEET, Hindi and Tamil layouts.
 
 ## How this was built
 

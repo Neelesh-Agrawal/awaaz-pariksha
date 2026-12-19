@@ -41,7 +41,7 @@ Languages: say **"Hindi"** or **"Tamil"** on the student home. The app only swit
 
 The one rule: **to give an instruction, tap anywhere, press Space, or say "Awaaz"**. Everything else you say on a written question is your answer.
 
-1. Open **https://awaaz-pariksha.vercel.app/student/practice**, tap anywhere and say **"start"** (the practice paper; nothing is sent to anyone).
+1. Open **https://awaaz-pariksha.vercel.app/student/practice**, tap anywhere and say **"start"** (the built-in practice paper, which stays on the device; say "1" or "start").
 2. **Question 1:** after the question is read, just speak an answer of 2–3 sentences. Say "full stop" between sentences.
 3. Press **Space** and say **"read it back"**.
 4. Press Space: **"change [a word you said] to [another word]"**. Then Space: **"undo"**.
