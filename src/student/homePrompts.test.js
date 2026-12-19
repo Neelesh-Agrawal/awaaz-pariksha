@@ -47,3 +47,26 @@ describe('the welcome is built for this device', () => {
     expect(parseLanguage('ಇಂಗ್ಲಿಷ್')).toBe('en-IN');
   });
 });
+
+describe('pickOption: choosing a practice paper by voice', async () => {
+  const { pickOption } = await import('./homePrompts.js');
+  const { spokenDigits } = await import('../lib/student/session.js');
+  const titles = ['Fractions check', 'Sound worksheet', 'Science practice paper built in'];
+  it('takes numbers, number words and ordinals', () => {
+    expect(pickOption('1', titles, spokenDigits)).toBe(0);
+    expect(pickOption('one', titles, spokenDigits)).toBe(0);
+    expect(pickOption('number two', titles, spokenDigits)).toBe(1);
+    expect(pickOption('the first one', titles, spokenDigits)).toBe(0);
+    expect(pickOption('दूसरा', titles, spokenDigits)).toBe(1);
+    expect(pickOption('तीन', titles, spokenDigits)).toBe(2);
+    expect(pickOption('last', titles, spokenDigits)).toBe(2);
+  });
+  it('takes a word from the title, and start when there is one paper', () => {
+    expect(pickOption('the sound one', titles, spokenDigits)).toBe(1);
+    expect(pickOption('fractions please', titles, spokenDigits)).toBe(0);
+    expect(pickOption('built in', titles, spokenDigits)).toBe(2);
+    expect(pickOption('start', ['Science practice paper built in'], spokenDigits)).toBe(0);
+    expect(pickOption('start', titles, spokenDigits)).toBe(-1);
+    expect(pickOption('nine', titles, spokenDigits)).toBe(-1);
+  });
+});

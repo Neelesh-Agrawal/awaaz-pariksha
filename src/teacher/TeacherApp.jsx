@@ -25,6 +25,7 @@ import { SignIn, Onboard, Profile } from './pages/Account.jsx';
 import ClassPage from './pages/ClassPage.jsx';
 import { gradeOf, splitClass, KINDS, kindOf, kindLabel, inKind, dueText, subjectsOf } from './util.js';
 import NewTest from './pages/NewTest.jsx';
+import PracticePage from './pages/PracticePage.jsx';
 import TestPage from './pages/TestPage.jsx';
 import './teacher.css';
 import './pages/pages.css';
@@ -59,7 +60,7 @@ function useRoute() {
 /** Which tab a route belongs to. */
 const tabOf = (route) => {
   if (/^\/(tests|new|test\/)/.test(route)) return 'tests';
-  if (/^\/results/.test(route)) return 'results';
+  if (/^\/(results|practice\/)/.test(route)) return 'results';
   if (/^\/analytics/.test(route)) return 'analytics';
   if (/^\/(classes|class\/)/.test(route)) return 'classes';
   if (route === '/profile') return 'profile';
@@ -124,7 +125,8 @@ export default function TeacherApp() {
     const rejoins = store.listRejoinRequests ? await store.listRejoinRequests() : [];
     const done = attempts.filter((a) => a.submitted_at).map((a) => a.id);
     const marks = done.length && store.listMarks ? await store.listMarks(done) : [];
-    setData({ classes, tests, attempts, counts, students, marks, rejoins, loaded: true });
+    const practice = store.listPracticeAttempts ? await store.listPracticeAttempts().catch(() => []) : [];
+    setData({ classes, tests, attempts, counts, students, marks, rejoins, practice, loaded: true });
   }, [store, me]);
 
   useEffect(() => {
@@ -462,7 +464,9 @@ export default function TeacherApp() {
   let page;
   const m = route.match(/^\/(class|test|results)\/([\w-]+)$/);
   const mr = route.match(/^\/results\/([\w-]+)\/([\w-]+)$/);
-  if (route === '/new') page = <NewTest store={store} />;
+  const mp = route.match(/^\/practice\/([\w-]+)$/);
+  if (mp) page = <PracticePage store={store} id={mp[1]} data={data} reload={reload} />;
+  else if (route === '/new') page = <NewTest store={store} />;
   else if (route === '/profile') page = <Profile store={store} me={me} onSignOut={signOut} onSaved={() => refresh()} />;
   else if (mr) page = <MarkReview store={store} testId={mr[1]} attemptId={mr[2]} data={data} say={say} reload={reload} />;
   else if (m?.[1] === 'class') page = <ClassPage store={store} id={m[2]} reload={reload} />;
@@ -844,6 +848,42 @@ function TestsTab({ data }) {
 
 // ───────────────────────────── Results tab ─────────────────────────────
 
+/** Papers students practised, with how many practices and students, newest first. */
+function PracticeSummary({ data, subject, classId }) {
+  const { tests, classes, practice = [] } = data;
+  const papers = tests
+    .filter((t) => practice.some((p) => p.test_id === t.id))
+    .filter((t) => (!subject || String(t.subject || '').trim().toLowerCase() === subject) && (!classId || t.class_id === classId))
+    .map((t) => {
+      const mine = practice.filter((p) => p.test_id === t.id);
+      return { t, n: mine.length, people: new Set(mine.map((p) => p.student_id)).size, last: mine[0]?.submitted_at, marked: mine.filter((p) => p.marks).length };
+    })
+    .sort((a, b) => String(b.last).localeCompare(String(a.last)));
+  return (
+    <section className="pr-summary" aria-labelledby="pr-sum-h">
+      <h2 id="pr-sum-h">Practice by students</h2>
+      {papers.length ? (
+        <div className="tl-table-card">
+          <table className="tl-table">
+            <thead><tr><th>Paper</th><th>Practices</th><th>Students</th><th>Marked</th><th>Last</th></tr></thead>
+            <tbody>
+              {papers.map(({ t, n, people, last, marked }) => (
+                <tr key={t.id}>
+                  <td className="tl-title"><a href={`/teacher/practice/${t.id}`}>{t.title}</a><small><span className={`wk-kind is-${kindOf(t)}`}>{kindLabel(t)}</span> · {className(classes.find((c) => c.id === t.class_id))}</small></td>
+                  <td data-label="Practices" className="tl-num">{n}</td>
+                  <td data-label="Students" className="tl-num">{people}</td>
+                  <td data-label="Marked" className="tl-num">{marked || '—'}</td>
+                  <td data-label="Last">{when(last)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="tf-muted">No practice yet. Open a paper for practice (or make a practice paper) and students who have joined a test of that class see it in Practice. Their finished practice shows here.</p>}
+    </section>
+  );
+}
+
 function ResultsTab({ data }) {
   const { tests, classes, attempts, counts, marks, loaded } = data;
   const [tab, setTab] = useSessionState('awaaz.results.tab', 'all');
@@ -898,6 +938,7 @@ function ResultsTab({ data }) {
       ) : (
         live.length ? <p className="tf-muted">Nothing matches these filters.</p> : <Empty title="No results yet" action={<a className="btn" href="/teacher/tests">Go to tests</a>}>Publish a test and share its code. Results appear here as students join and submit.</Empty>
       )}
+      {(tab === 'all' || tab === 'practice') && <PracticeSummary data={data} subject={subject} classId={classId} />}
     </>
   );
 }

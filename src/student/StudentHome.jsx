@@ -8,7 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getStudentBackend, spokenCode, spokenDigits, saveSession, loadSession, loadHistory, savePracticePaper } from '../lib/student/session.js';
 import { parseYesNo, parseLanguage } from '../lib/commandParser.js';
 import { studentChoice } from '../lib/voiceNav.js';
-import { HOME_PROMPTS, HOME_LANGS, START_WORDS, CONTINUE_WORDS, RESET_WORDS } from './homePrompts.js';
+import { HOME_PROMPTS, HOME_LANGS, START_WORDS, CONTINUE_WORDS, RESET_WORDS, pickOption } from './homePrompts.js';
 import { isDemo, enterDemo, leaveDemo } from '../lib/demoMode.js';
 import { speak, listen, stopVoice, canListen, startWake, micAllowed, voiceStatus } from './voice.js';
 import { toast } from '../ui/feedback.jsx';
@@ -293,12 +293,14 @@ export default function StudentHome() {
     showTab('practice');
     const list = await loadPapers();
     await say(P().practiceIntro(list), id);
+    // The same numbers as on screen: the class's papers first, then the built-in paper.
+    const titles = [...list.map((p) => p.title), `${BUILT_IN.title} built in`];
     for (let turn = 0; turn < 3; turn++) {
       const t = await hear(id);
-      const n = Number(spokenDigits(t).slice(0, 1));
-      if (list.length && n >= 1 && n <= list.length) return startPractice(list[n - 1], id);
-      if (list.length && n === list.length + 1) return startPractice(null, id);
-      if (!list.length && (START_WORDS.test(t) || parseYesNo(t) === 'yes')) return startPractice(null, id);
+      const k = pickOption(t, titles, spokenDigits);
+      if (k >= 0) return startPractice(k < list.length ? list[k] : null, id);
+      if ((START_WORDS.test(t) || parseYesNo(t) === 'yes') && !list.length) return startPractice(null, id);
+      if ((START_WORDS.test(t) || parseYesNo(t) === 'yes') && list.length === 1) return startPractice(list[0], id);
       const c = studentChoice(t);
       if (c === 'test') return askCode(id);
       if (c === 'results') return resultsVoice(id);
@@ -399,7 +401,10 @@ export default function StudentHome() {
     return null;
   };
   const startPractice = async (paper, id) => {
-    savePracticePaper(paper && paper.questions ? paper : null);
+    // A class paper remembers who is practising, so the teacher gets a copy when it is submitted.
+    const s = loadSession();
+    const who = paper?.code && s?.attempt_id && s.token ? { attempt_id: s.attempt_id, token: s.token, name: s.studentName || '' } : null;
+    savePracticePaper(paper && paper.questions ? { ...paper, who } : null);
     if (id != null) await say(P().practiceGo(paper?.title || BUILT_IN.title), id).catch(() => {});
     else quiet();
     goToExam('/practice');
@@ -652,7 +657,7 @@ export default function StudentHome() {
         {tab === 'practice' && (
           <section className="s-card" aria-labelledby="prac-h">
             <h1 id="prac-h" className="s-title">Practice</h1>
-            <p className="s-help">No marks, no time limit, nothing sent to anyone.</p>
+            <p className="s-help">No time limit and no results to publish. {papers.length ? 'Your teacher can see your practice on their papers, so they can help you. The built-in paper stays on this device.' : 'The built-in paper stays on this device.'} Say or tap a number.</p>
             <ul className="s-papers">
               {papers.map((p, i) => (
                 <li key={p.code}>
@@ -786,7 +791,7 @@ const FAQ = {
   start: ['How does a student start without seeing the screen?', <p>Press any key, or tap anywhere that is not a button: browsers allow no sound before that first touch. Then the student says the test code (in parts is fine), their name, and “yes”. The test starts by itself. After that, saying “Awaaz” wakes the voice guide.</p>],
   lang: ['Which languages can I use?', <p>English, हिंदी, தமிழ், മലയാളം, తెలుగు or ಕನ್ನಡ: pick one at the top, or say its name at any time. The app switches only if this device has a voice for it, so nobody is left in silence (Android phones usually have them all). In Malayalam, Telugu and Kannada the questions are read and answered in your language, and the app’s instructions are in English for now. Hinglish is kept exactly as you say it.</p>],
   change: ['Does the computer change my answer?', <p>Never. Your words are kept exactly as spoken, and every answer, fix and choice is sealed in a record that can’t be edited. A computer may suggest marks, but your teacher decides each one.</p>],
-  practice: ['Is practice marked?', <p>No. Practice has no marks and no time limit, and nothing is sent to anyone. It is the best way to learn the voice commands before a test.</p>],
+  practice: ['Who sees my practice?', <p>Practice has no time limit and no results to publish. If you practise a paper from your teacher, your teacher can see your answers so they can help you. The built-in practice paper stays on this device and is sent to nobody. Practice is the best way to learn the voice commands before a test.</p>],
   results: ['How are my marks decided, and when do I get them?', <p>Your teacher checks every answer. A computer suggests marks and quotes your own words; your teacher decides. Your marks come here after your teacher publishes them. Say “my results” any time to hear them.</p>],
   noise: ['It is noisy here. What helps?', <p>A headset with a microphone close to your mouth. The app hears everyone near the microphone, so in a busy room a headset makes the biggest difference.</p>],
 };

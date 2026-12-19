@@ -64,6 +64,7 @@ export function crumbsFor(route, data) {
     return [{ label: 'Results', href: '/teacher/results' }, { label: t(m[1])?.title || 'Test', href: `/teacher/results/${m[1]}` }, { label: 'Marking' }];
   }
   if ((m = route.match(/^\/results\/([\w-]+)/))) return [{ label: 'Results', href: '/teacher/results' }, { label: t(m[1])?.title || 'Test' }];
+  if ((m = route.match(/^\/practice\/([\w-]+)/))) return [{ label: 'Results', href: '/teacher/results' }, { label: `Practice: ${t(m[1])?.title || 'paper'}` }];
   if (route === '/results') return [{ label: 'Results' }];
   if (route === '/analytics') return [{ label: 'Analytics' }];
   if (route === '/profile') return [{ label: 'Profile and settings' }];
@@ -496,7 +497,7 @@ export function Overview({ me, data, todo, settled }) {
             </section>
           )}
 
-          <ActivityCard attempts={attempts} tests={tests} marks={marks} settled={settled} nameOf={nameOf} />
+          <ActivityCard attempts={attempts} practice={data.practice || []} tests={tests} marks={marks} settled={settled} nameOf={nameOf} />
         </div>
       </div>
 
@@ -571,18 +572,22 @@ function TodoCard({ todo }) {
   );
 }
 
-function ActivityCard({ attempts, tests, marks, settled, nameOf }) {
+function ActivityCard({ attempts, practice = [], tests, marks, settled, nameOf }) {
   const [kind, setKind] = useState('all');
   const [what, setWhat] = useState('all');
-  const items = useMemo(() => [...attempts]
-    .sort((a, b) => Date.parse(b.submitted_at || b.started_at || 0) - Date.parse(a.submitted_at || a.started_at || 0))
-    .slice(0, 60)
-    .map((a) => {
+  const items = useMemo(() => [
+    ...attempts.map((a) => {
       const t = tests.find((x) => x.id === a.test_id);
       const rows = marks.filter((m) => m.attempt_id === a.id);
       const st = !a.submitted_at ? 'Writing' : settled(rows, (t?.questions || []).length) ? 'Marked' : 'Submitted';
-      return { a, t, st, kind: kindOf(t), what: st.toLowerCase() };
-    }), [attempts, tests, marks, settled]);
+      return { key: a.id, a, t, st, at: a.submitted_at || a.started_at, kind: kindOf(t), what: st.toLowerCase(), href: a.submitted_at ? `/teacher/results/${a.test_id}/${a.id}` : null };
+    }),
+    // Practice from class practice papers: always kind "practice", whatever the paper's own type.
+    ...practice.map((p) => {
+      const t = tests.find((x) => x.id === p.test_id);
+      return { key: `p-${p.id}`, a: p, t, st: 'Practised', at: p.submitted_at, kind: 'practice', what: 'submitted', href: `/teacher/practice/${p.test_id}` };
+    }),
+  ].sort((x, y) => Date.parse(y.at || 0) - Date.parse(x.at || 0)).slice(0, 60), [attempts, practice, tests, marks, settled]);
   const shown = items.filter((x) => (kind === 'all' || x.kind === kind) && (what === 'all' || x.what === what));
   const cats = [{ key: 'all', label: 'All' }, ...KINDS.map((k) => ({ key: k.key, label: k.plural }))];
   return (
@@ -603,12 +608,12 @@ function ActivityCard({ attempts, tests, marks, settled, nameOf }) {
       <Chips cats={cats} list={items} value={kind} onChange={setKind} label="Type of work" field="kind" />
       {shown.length ? (
         <ul className="ov-feed ov-scroll">
-          {shown.map(({ a, t, st }) => (
-            <li key={a.id}>
+          {shown.map(({ key, a, t, st, at, kind: k, href }) => (
+            <li key={key}>
               <span className="ov-av" aria-hidden="true">{initials(nameOf(a))}</span>
               <span className="ov-feed-text">
-                <strong>{nameOf(a)}</strong> <span>{st === 'Writing' ? 'started' : 'submitted'}</span> <span className="ov-feed-t">{t?.title || 'a paper'}</span>
-                <small>{t ? `${kindLabel(t)} · ` : ''}{ago(a.submitted_at || a.started_at)}</small>
+                <strong>{nameOf(a)}</strong> <span>{st === 'Writing' ? 'started' : st === 'Practised' ? 'practised' : 'submitted'}</span> {href ? <a className="ov-feed-t" href={href}>{t?.title || 'a paper'}</a> : <span className="ov-feed-t">{t?.title || 'a paper'}</span>}
+                <small>{k === 'practice' ? 'Practice' : t ? kindLabel(t) : ''} · {ago(at)}</small>
               </span>
               <span className={`ov-st is-${st.toLowerCase()}`}>{st}</span>
             </li>

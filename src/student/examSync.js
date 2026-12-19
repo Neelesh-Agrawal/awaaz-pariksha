@@ -30,6 +30,19 @@ export function attachTestSession(engine, path = window.location.pathname) {
         engine.reset();
         engine.set({ setup: { ...engine.state.setup, practiceCode: p.code } });
       }
+      // From the student's own class practice list: when they submit, the teacher gets a copy.
+      if (p.who?.attempt_id && p.who.token && p.code) {
+        let sent = engine.state.submitted;
+        const off = engine.subscribe(() => {
+          if (sent || !engine.state.submitted) return;
+          sent = true;
+          off();
+          getStudentBackend()
+            .then((b) => (b.practiceSubmit ? b.practiceSubmit(p.who.attempt_id, p.who.token, p.code, { answers: engine.state.answers, choices: engine.state.choices }) : null))
+            .then((r) => engine.set({ practiceSent: r?.ok ? 'sent' : 'local' }))
+            .catch(() => engine.set({ practiceSent: 'failed' }));
+        });
+      }
     } else if (engine.state.setup.attemptId || engine.state.setup.practiceCode) {
       engine.applySetup({});
     }

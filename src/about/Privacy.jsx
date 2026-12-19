@@ -12,6 +12,7 @@ const SECTIONS = [
     'Teachers: name, email, school name.',
     'Students: the name and roll number the teacher adds, and, only if the school chooses to add them, height, weight and date of birth. Only the student’s own school can see these details; they are never sent to the AI or shown to students. Students do not create accounts.',
     'Tests: questions, marking points and model answers written or approved by the teacher.',
+    'Practice: when a student practises a paper their teacher opened for practice, their answers are saved so the teacher can see how they are doing. Practice marks are only for the teacher. The built-in practice paper is never saved anywhere but the student’s own device.',
     'Answers: the words the student said, exactly as heard, with a sealed log of every save (time and a SHA-256 fingerprint), and the marks and comments the teacher gives.',
     'Voice: while a student answers a written question in a test, their voice is recorded so the teacher can hear the student’s own words. This is not done on Android phones.',
   ]],

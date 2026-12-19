@@ -171,7 +171,16 @@ function localBackend(storage = globalThis.localStorage) {
       if (!t) return [];
       return tests.filter((x) => x.class_id === t.class_id && x.practice && x.code).map((x) => ({ code: x.code, title: x.title, subject: x.subject, language: x.language, questions: publicQuestions(x.questions) }));
     },
-    /** A paper the teacher opened for practice: questions only, nothing saved. */
+    /** Saves a finished practice from a class practice paper, so the teacher can see it. */
+    async practiceSubmit(attemptId, token, code, data) {
+      const { a } = check(attemptId, token);
+      const st = (await store.listTests()).find((x) => x.code === String(code) && x.practice);
+      const me = st && (await store.listStudents(st.class_id)).find((x) => x.id === a.student_id);
+      if (!me) throw new Error('This practice paper is not open for your class.');
+      const row = await store.addPracticeAttempt({ test_id: st.id, student_id: a.student_id, data: { answers: data?.answers || [], choices: data?.choices || [], doubts: data?.doubts || [] } });
+      return { ok: true, id: row.id };
+    },
+    /** A paper the teacher opened for practice: questions only. */
     async practice(code) {
       const t = (await store.listTests()).find((x) => x.code === String(code) && x.practice);
       return t ? { title: t.title, subject: t.subject, language: t.language, questions: publicQuestions(t.questions) } : null;
@@ -210,6 +219,7 @@ async function onlineBackend(url, key) {
     verifyReceipt: (receipt) => call('verify_receipt', { receipt }),
     practice: (code) => call('student_practice', { code }),
     practiceList: (code) => call('student_practice_list', { code }),
+    practiceSubmit: (attemptId, token, code, data) => call('student_practice_submit', { attempt_id: attemptId, token, code, data: data || {} }),
     rejoinStatus: (requestId, token) => call('student_rejoin_status', { request_id: requestId, request_token: token }),
     async audio(attemptId, token, clip) {
       const path = `${attemptId}/q${clip.q}-${Date.now()}.${clip.ext}`;

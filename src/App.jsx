@@ -840,7 +840,7 @@ function More({ s, t }) {
       <div className="more-grid">
         <section aria-labelledby="leave-h" className="more-leave">
           <h2 id="leave-h">Leave this screen</h2>
-          <p className="muted small">{s.setup.attemptId && !s.submitted ? 'Your answers are saved. Come back with “Continue the test” on the student home.' : 'Your practice stays on this device.'}</p>
+          <p className="muted small">{s.setup.attemptId && !s.submitted ? 'Your answers are saved. Come back with “Continue the test” on the student home.' : s.practiceSent === 'sent' ? 'Your practice was sent to your teacher, so they can help you.' : s.setup.practiceCode && s.practiceSent === 'failed' ? 'Your practice is on this device. It could not be sent to your teacher.' : 'Your practice stays on this device.'}</p>
           <div className="row">
             <a className="btn" href="/student">Student home</a>
             <a className="btn quiet" href="/teacher">Teacher dashboard</a>

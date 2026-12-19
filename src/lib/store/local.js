@@ -48,8 +48,39 @@ export function createLocalStore(storage = globalThis.localStorage) {
     }
   };
 
+  // Practice a student finished from a class practice paper (written by the student side on this device).
+  const PRACTICE = 'awaazPariksha.practiceAttempts.v1';
+  const readPractice = () => {
+    try {
+      return JSON.parse(storage.getItem(PRACTICE) || '[]');
+    } catch {
+      return [];
+    }
+  };
+  const writePractice = (list) => storage.setItem(PRACTICE, JSON.stringify(list.slice(0, 500)));
+
   return {
     mode: 'local',
+    /** Every saved practice, newest first: { id, test_id, student_id, submitted_at, data, marks }. */
+    async listPracticeAttempts() {
+      return readPractice().sort((a, b) => String(b.submitted_at).localeCompare(String(a.submitted_at)));
+    },
+    /** Only the marks change; the student's words never do. */
+    async savePracticeMarks(id, marks) {
+      const list = readPractice();
+      const row = list.find((x) => x.id === id);
+      if (!row) throw new Error('That practice is no longer here.');
+      row.marks = marks;
+      writePractice(list);
+      return row;
+    },
+    /** Used by the one-device student side. */
+    async addPracticeAttempt(row) {
+      const list = readPractice();
+      const full = { id: uid(), submitted_at: new Date().toISOString(), marks: null, ...row };
+      writePractice([full, ...list]);
+      return full;
+    },
     async getSession() {
       const db = read();
       return db.session ? { email: db.session.email, onboarded: !!db.teacher } : null;

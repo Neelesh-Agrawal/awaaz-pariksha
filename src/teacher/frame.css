@@ -538,3 +538,25 @@ select.tp2-chip-sel { min-height: 28px !important; padding: 0 28px 0 12px !impor
 .ov-chips button:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .ov-kind select { font: inherit; font-size: .84rem; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
 .ov-scroll { max-height: 420px; overflow-y: auto; scrollbar-width: thin; }
+
+/* Practice by students */
+.pr-summary { margin-top: 28px; }
+.pr-summary h2 { font-size: 1.1rem; margin: 0 0 10px; }
+.pr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pr-item { padding: 0; overflow: hidden; }
+.pr-head { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; gap: 16px; align-items: center; padding: 14px 18px; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.pr-head:focus-visible { outline: 3px solid var(--brand); outline-offset: -3px; }
+.pr-who { display: grid; }
+.pr-who small, .pr-meta { color: var(--ink-3); font-size: .88rem; }
+.pr-body { padding: 0 18px 18px; border-top: 1px solid var(--line); }
+.pr-body .t-row { margin: 14px 0; }
+.pr-qs { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.pr-q { margin: 0 0 4px; }
+.pr-q small { color: var(--ink-3); }
+.pr-a { margin: 0; padding: 10px 12px; border-left: 3px solid var(--brand-tint-2, #c7d0f5); background: var(--paper-2, #fafafa); border-radius: 0 8px 8px 0; white-space: pre-wrap; }
+.pr-mark { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 8px; font-size: .9rem; }
+.pr-mark input { width: 70px; }
+.pr-why, .pr-ev { flex-basis: 100%; color: var(--ink-2, #333); }
+.pr-ev q { color: var(--ink-3); }
+@media (max-width: 640px) { .pr-head { grid-template-columns: minmax(0, 1fr) auto; } .pr-head .pr-meta:nth-of-type(2), .pr-chev { display: none; } }
+.ov-st.is-practised { background: #fdf2dc; color: #8a5a00; }

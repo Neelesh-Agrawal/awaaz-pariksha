@@ -187,6 +187,18 @@ export async function createSupabaseStore(url, anonKey) {
       fail(error, 'Unpublishing');
     },
     /** Every student attempt in this school: who joined, who submitted, and the seal. */
+    /** Every saved practice in this school, newest first. */
+    async listPracticeAttempts() {
+      const { data, error } = await sb.from('practice_attempts').select('id, test_id, student_id, submitted_at, data, marks').order('submitted_at', { ascending: false }).limit(500);
+      fail(error, 'Reading practice');
+      return data || [];
+    },
+    /** Only the marks column can change; the student's words never do. */
+    async savePracticeMarks(id, marks) {
+      const { data, error } = await sb.from('practice_attempts').update({ marks }).eq('id', id).select('id, test_id, student_id, submitted_at, data, marks').single();
+      fail(error, 'Saving practice marks');
+      return data;
+    },
     async listAttempts() {
       const { data, error } = await sb.from('attempts').select('id, test_id, student_id, started_at, submitted_at, head_hash, receipt').order('started_at', { ascending: false });
       fail(error, 'Reading attempts');

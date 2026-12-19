@@ -42,8 +42,8 @@ export const HOME_PROMPTS = {
     refused: 'Your teacher did not allow this. Please continue on your first device.',
     practiceIntro: (list) =>
       list.length
-        ? `Practice. ${list.map((p, i) => `${i + 1}: ${p.title}`).join('. ')}. Say a number to start.`
-        : 'Practice paper, 8 questions. Say start.',
+        ? `Practice. ${list.map((p, i) => `${i + 1}: ${p.title}`).join('. ')}. ${list.length + 1}: the built-in practice paper. Say a number to start. Your teacher can see practice on their papers.`
+        : 'Practice paper, 8 questions. Say start, or 1.',
     practiceGo: (title) => `Starting practice: ${title}.`,
     scored: (r, got, max) => `${r.title}. You scored ${fmt(got)} out of ${fmt(max)}.`,
     qMark: (q) => `Question ${q.question_no}: ${fmt(q.marks)} out of ${fmt(q.max)}.${q.feedback ? ` ${q.feedback}` : ''}`,
@@ -74,8 +74,8 @@ export const HOME_PROMPTS = {
     refused: 'टीचर ने अनुमति नहीं दी। कृपया पहले डिवाइस पर जारी रखिए।',
     practiceIntro: (list) =>
       list.length
-        ? `अभ्यास। ${list.map((p, i) => `${i + 1}: ${p.title}`).join('। ')}। शुरू करने के लिए नंबर बोलिए।`
-        : 'अभ्यास पेपर, 8 प्रश्न। शुरू बोलिए।',
+        ? `अभ्यास। ${list.map((p, i) => `${i + 1}: ${p.title}`).join('। ')}। ${list.length + 1}: पहले से बना अभ्यास पेपर। शुरू करने के लिए नंबर बोलिए। आपके शिक्षक उनके पेपर पर आपका अभ्यास देख सकते हैं।`
+        : 'अभ्यास पेपर, 8 प्रश्न। शुरू या एक बोलिए।',
     practiceGo: (title) => `अभ्यास शुरू: ${title}।`,
     scored: (r, got, max) => `${r.title}। आपको ${fmt(max)} में से ${fmt(got)} अंक मिले।`,
     qMark: (q) => `प्रश्न ${q.question_no}: ${fmt(q.max)} में से ${fmt(q.marks)}।${q.feedback ? ` ${q.feedback}` : ''}`,
@@ -219,3 +219,39 @@ export const HOME_PROMPTS = {
 export const START_WORDS = /\b(start|begin|yes|haan|shuru|chalu|go)\b|शुरू|चालू|हाँ|हां|தொடங்கு|ஆரம்பி|ஆம்|சரி|തുടങ്ങ|ആരംഭ|അതെ|ശരി|మొదలు|ప్రారంభ|అవును|సరే|ಶುರು|ಪ್ರಾರಂಭ|ಹೌದು|ಸರಿ/i;
 export const CONTINUE_WORDS = /\b(continue|resume|carry on|jaari)\b|जारी|आगे|தொடரு|தொடர்|തുടരുക|തുടര|కొనసాగించు|కొనసాగు|ಮುಂದುವರಿಸು|ಮುಂದುವರಿ/i;
 export const RESET_WORDS = /\b(wrong|clear|start again|again|galat)\b|गलत|फिर से|दोबारा|தவறு|மறுபடி|തെറ്റ്|తప్పు|ತಪ್ಪು/i;
+
+// Ordinal words in the six languages: "first", "पहला", "முதல்" … → 1.
+const ORDINALS = [
+  [1, /\b(first|1st|pehla|pehli|pahla)\b|पहला|पहली|पहले|முதல்|ആദ്യ|ఒకటవ|మొదటి|ಮೊದಲ/i],
+  [2, /\b(second|2nd|doosra|dusra|doosri)\b|दूसरा|दूसरी|இரண்டாவது|രണ്ടാമ|రెండవ|ಎರಡನೇ/i],
+  [3, /\b(third|3rd|teesra|tisra)\b|तीसरा|तीसरी|மூன்றாவது|മൂന്നാമ|మూడవ|ಮೂರನೇ/i],
+  [4, /\b(fourth|4th|chautha)\b|चौथा|चौथी|நான்காவது|നാലാമ|నాల్గవ|ನಾಲ್ಕನೇ/i],
+  [5, /\b(fifth|5th|paanchva)\b|पांचवा|पाँचवाँ|ஐந்தாவது|അഞ്ചാമ|ఐదవ|ಐದನೇ/i],
+];
+const WORDS_OF = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((w) => w.length > 2 && !/^(the|paper|practice|test|and|for|with|from)$/.test(w));
+
+/**
+ * Which of these options the student chose, as a 0-based index, or -1.
+ * Works with a number ("1", "one", "number 2", "एक"), an ordinal ("the first one", "दूसरा"),
+ * "last", a word from the title ("science", "fractions"), or "start"/"yes" when there is only one.
+ * digitsOf turns spoken numbers into digits (session.spokenDigits).
+ */
+export function pickOption(text, titles, digitsOf) {
+  const t = String(text || '').trim();
+  const n = titles.length;
+  if (!t || !n) return -1;
+  // A word from a title wins over "one" used as a pronoun ("the sound one"), unless a number is said plainly.
+  const said = new Set(WORDS_OF(t));
+  const hits = titles.map((title, i) => ({ i, score: WORDS_OF(title).filter((w) => said.has(w)).length })).filter((x) => x.score > 0).sort((a, b) => b.score - a.score);
+  const byTitle = hits.length && (hits.length === 1 || hits[0].score > hits[1].score) ? hits[0].i : -1;
+  const plainNumber = /\d|\b(number|no\.?)\b|नंबर|संख्या/i.test(t) || WORDS_OF(t).length === 0 || t.split(/\s+/).length <= 2;
+  if (byTitle >= 0 && !plainNumber) return byTitle;
+  const d = digitsOf ? digitsOf(t) : (t.match(/\d/g) || []).join('');
+  if (d && d.length <= 2 && Number(d) >= 1 && Number(d) <= n) return Number(d) - 1;
+  if (d.length > 1 && Number(d[0]) >= 1 && Number(d[0]) <= n) return Number(d[0]) - 1;
+  for (const [k, re] of ORDINALS) if (re.test(t)) return k <= n ? k - 1 : -1;
+  if (/\b(last|aakhri|akhri)\b|आखिरी|अंतिम/i.test(t)) return n - 1;
+  if (byTitle >= 0) return byTitle;
+  if (n === 1 && START_WORDS.test(t)) return 0;
+  return -1;
+}
