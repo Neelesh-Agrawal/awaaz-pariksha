@@ -23,7 +23,7 @@ import { BrandMark, VoiceDock, PageHead, Empty, Stat, StatusBar, useOnline, useA
 import { toast, confirmDialog } from '../ui/feedback.jsx';
 import { SignIn, Onboard, Profile } from './pages/Account.jsx';
 import ClassPage from './pages/ClassPage.jsx';
-import { gradeOf, splitClass } from './util.js';
+import { gradeOf, splitClass, KINDS, kindOf, kindLabel, inKind, dueText, subjectsOf } from './util.js';
 import NewTest from './pages/NewTest.jsx';
 import TestPage from './pages/TestPage.jsx';
 import './teacher.css';
@@ -717,47 +717,104 @@ function AddClassDialog({ store, classes, say, onClose, start = {} }) {
 
 // ───────────────────────────── Tests tab ─────────────────────────────
 
+/** Tabs for each type of work, with counts. Shared by Tests and Results. */
+function KindTabs({ list, tab, setTab, label }) {
+  const count = (k) => list.filter((t) => inKind(t, k)).length;
+  return (
+    <div className="wk-tabs" role="tablist" aria-label={label}>
+      {[{ key: 'all', plural: 'All' }, ...KINDS].map((k) => (
+        <button key={k.key} type="button" role="tab" aria-selected={tab === k.key} className={tab === k.key ? 'on' : ''} onClick={() => setTab(k.key)}>
+          {k.plural}<span>{count(k.key)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+/** Subject and class filters, remembered for the visit. */
+function WorkFilters({ tests, classes, subject, setSubject, classId, setClassId }) {
+  const subjects = subjectsOf(tests);
+  return (
+    <>
+      {subjects.length > 0 && (
+        <label className="tl-sort"><span>Subject</span>
+          <select value={subject} onChange={(e) => setSubject(e.target.value)}>
+            <option value="">All subjects</option>
+            {subjects.map((x) => <option key={x} value={x.toLowerCase()}>{x}</option>)}
+          </select>
+        </label>
+      )}
+      {classes.length > 1 && (
+        <label className="tl-sort"><span>Class</span>
+          <select value={classId} onChange={(e) => setClassId(e.target.value)}>
+            <option value="">All classes</option>
+            {[...classes].sort((x, y) => gradeOf(x.name).num - gradeOf(y.name).num || (x.section || '').localeCompare(y.section || '')).map((c) => <option key={c.id} value={c.id}>{className(c)}</option>)}
+          </select>
+        </label>
+      )}
+    </>
+  );
+}
+const useSessionState = (key, init) => {
+  const [v, setV] = useState(() => sessionStorage.getItem(key) ?? init);
+  return [v, (x) => { sessionStorage.setItem(key, x); setV(x); }];
+};
+
 function TestsTab({ data }) {
   const { tests, classes, attempts, loaded } = data;
+  const [tab, setTab] = useSessionState('awaaz.work.tab', 'all');
+  const [subject, setSubject] = useSessionState('awaaz.work.subject', '');
+  const [classId, setClassId] = useSessionState('awaaz.work.class', '');
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const byId = useMemo(() => Object.fromEntries(classes.map((c) => [c.id, c])), [classes]);
   if (!loaded) return <div className="tf-skel" style={{ height: 320 }} />;
-  const n = { all: tests.length, published: tests.filter((t) => t.status === 'published').length };
-  n.draft = n.all - n.published;
   const words = q.trim().toLowerCase();
-  const shown = tests
-    .filter((t) => filter === 'all' || (filter === 'published' ? t.status === 'published' : t.status !== 'published'))
-    .filter((t) => !words || `${t.title} ${t.subject} ${className(byId[t.class_id])} ${t.code || ''}`.toLowerCase().includes(words));
+  const base = tests
+    .filter((t) => !subject || String(t.subject || '').trim().toLowerCase() === subject)
+    .filter((t) => !classId || t.class_id === classId)
+    .filter((t) => !words || `${t.title} ${t.subject} ${className(byId[t.class_id])} ${t.code || ''} ${kindLabel(t)}`.toLowerCase().includes(words));
+  const inTab = base.filter((t) => inKind(t, tab));
+  const n = { all: inTab.length, published: inTab.filter((t) => t.status === 'published').length };
+  n.draft = n.all - n.published;
+  const shown = inTab.filter((t) => filter === 'all' || (filter === 'published' ? t.status === 'published' : t.status !== 'published'));
+  const newKind = tab === 'all' ? 'test' : tab;
+  const filtered = subject || classId || words;
   return (
     <>
       <div className="tl-head">
         <div>
-          <h1>Tests</h1>
-          <p>The AI drafts a paper from your chapters, or you upload or type one. You check every question, then publish it with a 6-digit code.</p>
+          <h1>Tests and homework</h1>
+          <p>Tests, homework, assessments and practice papers. The AI drafts a paper from your chapters, or you upload or type one. You check every question, then publish it with a 6-digit code.</p>
         </div>
-        <div className="tl-actions"><a className="btn primary" href="/teacher/new"><Icon name="plus" size={18} /> New test</a></div>
+        <div className="tl-actions"><a className="btn primary" href={`/teacher/new${newKind === 'test' ? '' : `?kind=${newKind}`}`}><Icon name="plus" size={18} /> New {KINDS.find((k) => k.key === newKind).label.toLowerCase()}</a></div>
       </div>
       {tests.length ? (
         <>
+          <KindTabs list={base} tab={tab} setTab={setTab} label="Type of work" />
           <div className="tl-bar">
             <div className="tl-filter" role="group" aria-label="Show">
               {[['all', 'All'], ['published', 'Published'], ['draft', 'Drafts']].map(([k, l]) => (
                 <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}<span>{n[k]}</span></button>
               ))}
             </div>
-            <label className="tl-find"><Icon name="search" size={18} /><span className="sr-only">Find a test</span><input type="search" placeholder="Find by title, class or code" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+            <WorkFilters tests={tests} classes={classes} subject={subject} setSubject={setSubject} classId={classId} setClassId={setClassId} />
+            <label className="tl-find"><Icon name="search" size={18} /><span className="sr-only">Find</span><input type="search" placeholder="Find by title, class or code" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+            {filtered && <button type="button" className="ui-linkbtn" onClick={() => { setSubject(''); setClassId(''); setQ(''); }}>Clear filters</button>}
           </div>
           <div className="tl-table-card">
             <table className="tl-table">
-              <thead><tr><th>Test</th><th>Class</th><th>Questions</th><th>Status</th><th>Code</th><th>Submitted</th></tr></thead>
+              <thead><tr><th>Paper</th><th>Class</th><th>Questions</th><th>Status</th><th>Code</th><th>Submitted</th></tr></thead>
               <tbody>
                 {shown.map((t) => {
                   const done = attempts.filter((a) => a.test_id === t.id && a.submitted_at).length;
                   const marks = (t.questions || []).reduce((a, x) => a + (Number(x.marks) || 0), 0);
+                  const due = ['homework', 'assessment'].includes(kindOf(t)) && t.due_at ? dueText(t.due_at) : '';
                   return (
                     <tr key={t.id}>
-                      <td className="tl-title"><a href={`/teacher/test/${t.id}`}>{t.title || 'Untitled test'}</a><small>{[t.subject, t.duration_min ? `${t.duration_min} min` : null].filter(Boolean).join(' · ') || '—'}</small></td>
+                      <td className="tl-title">
+                        <a href={`/teacher/test/${t.id}`}>{t.title || 'Untitled paper'}</a>
+                        <small><span className={`wk-kind is-${kindOf(t)}`}>{kindLabel(t)}</span>{[t.subject, t.duration_min ? `${t.duration_min} min` : null, due, kindOf(t) !== 'practice' && t.practice ? 'open for practice' : null].filter(Boolean).map((x) => ` · ${x}`).join('')}</small>
+                      </td>
                       <td data-label="Class">{className(byId[t.class_id])}</td>
                       <td data-label="Questions" className="tl-num">{(t.questions || []).length} · {marks} marks</td>
                       <td data-label="Status"><span className={`tl-status ${t.status === 'published' ? 'is-live' : 'is-draft'}`}>{t.status === 'published' ? 'Published' : 'Draft'}</span></td>
@@ -766,14 +823,19 @@ function TestsTab({ data }) {
                     </tr>
                   );
                 })}
-                {!shown.length && <tr className="tl-empty-row"><td colSpan={6}>No test matches.</td></tr>}
+                {!shown.length && (
+                  <tr className="tl-empty-row"><td colSpan={6}>
+                    {filtered ? 'Nothing matches these filters.' : `No ${tab === 'all' ? 'papers' : KINDS.find((k) => k.key === tab).plural.toLowerCase()} yet.`}{' '}
+                    {!filtered && tab !== 'all' && <a href={`/teacher/new?kind=${tab}`}>Create one</a>}
+                  </td></tr>
+                )}
               </tbody>
             </table>
           </div>
         </>
       ) : (
-        <Empty title="No tests yet" action={<a className="btn primary" href="/teacher/new">Create the first test</a>}>
-          Ask the AI to draft one from your chapters, upload a PDF, or type the questions.
+        <Empty title="Nothing here yet" action={<a className="btn primary" href="/teacher/new">Create the first test</a>}>
+          Ask the AI to draft a test, homework or practice paper from your chapters, upload a PDF, or type the questions.
         </Empty>
       )}
     </>
@@ -784,8 +846,13 @@ function TestsTab({ data }) {
 
 function ResultsTab({ data }) {
   const { tests, classes, attempts, counts, marks, loaded } = data;
+  const [tab, setTab] = useSessionState('awaaz.results.tab', 'all');
+  const [subject, setSubject] = useSessionState('awaaz.work.subject', '');
+  const [classId, setClassId] = useSessionState('awaaz.work.class', '');
   if (!loaded) return <div className="tf-skel" style={{ height: 320 }} />;
-  const shown = tests.filter((t) => t.status === 'published' || attempts.some((a) => a.test_id === t.id));
+  const live = tests.filter((t) => t.status === 'published' || attempts.some((a) => a.test_id === t.id));
+  const base = live.filter((t) => (!subject || String(t.subject || '').trim().toLowerCase() === subject) && (!classId || t.class_id === classId));
+  const shown = base.filter((t) => inKind(t, tab));
   return (
     <>
       <div className="tl-head">
@@ -795,6 +862,12 @@ function ResultsTab({ data }) {
         </div>
         <span className="ui-pill live">Live</span>
       </div>
+      {live.length > 0 && (
+        <>
+          <KindTabs list={base} tab={tab} setTab={setTab} label="Type of work" />
+          <div className="tl-bar"><WorkFilters tests={live} classes={classes} subject={subject} setSubject={setSubject} classId={classId} setClassId={setClassId} /></div>
+        </>
+      )}
       {shown.length ? (
         <div className="tl-table-card">
           <table className="tl-table">
@@ -811,7 +884,7 @@ function ResultsTab({ data }) {
                 const left = subs.length - settled;
                 return (
                   <tr key={t.id}>
-                    <td className="tl-title"><a href={`/teacher/results/${t.id}`}>{t.title}</a><small>{className(cls)} · code {spacedCode(t.code)}</small></td>
+                    <td className="tl-title"><a href={`/teacher/results/${t.id}`}>{t.title}</a><small><span className={`wk-kind is-${kindOf(t)}`}>{kindLabel(t)}</span> · {className(cls)} · code {spacedCode(t.code)}</small></td>
                     <td data-label="Submitted"><span className="tl-mini"><span className="ov-t-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span><span className="tl-num"><strong>{subs.length}</strong>/{size}</span></span></td>
                     <td data-label="Writing" className="tl-num">{mine.length - subs.length ? <span className="tl-status is-writing">{mine.length - subs.length}</span> : '—'}</td>
                     <td data-label="Marking">{!subs.length ? <span className="muted">—</span> : left ? <span className="tl-status is-draft">{left} to mark</span> : <span className="tl-status is-live">All marked</span>}</td>
@@ -823,7 +896,7 @@ function ResultsTab({ data }) {
           </table>
         </div>
       ) : (
-        <Empty title="No results yet" action={<a className="btn" href="/teacher/tests">Go to tests</a>}>Publish a test and share its code. Results appear here as students join and submit.</Empty>
+        live.length ? <p className="tf-muted">Nothing matches these filters.</p> : <Empty title="No results yet" action={<a className="btn" href="/teacher/tests">Go to tests</a>}>Publish a test and share its code. Results appear here as students join and submit.</Empty>
       )}
     </>
   );

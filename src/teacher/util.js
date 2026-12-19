@@ -30,3 +30,29 @@ export function splitClass(name, section = '') {
   if (/^\d{1,2}$/.test(n)) return { name: `Class ${n}`, section: '' };
   return { name: n, section: '' };
 }
+
+// ── Work types: a paper is a test, homework, an assessment or a practice paper ──
+export const KINDS = [
+  { key: 'test', label: 'Test', plural: 'Tests' },
+  { key: 'homework', label: 'Homework', plural: 'Homework' },
+  { key: 'assessment', label: 'Assessment', plural: 'Assessments' },
+  { key: 'practice', label: 'Practice', plural: 'Practice' },
+];
+export const kindOf = (t) => (KINDS.some((k) => k.key === t?.kind) ? t.kind : 'test');
+export const kindLabel = (t) => KINDS.find((k) => k.key === kindOf(t)).label;
+/** A paper shows in a tab: its own type, and Practice also holds any paper opened for practice. */
+export const inKind = (t, tab) => tab === 'all' || (tab === 'practice' ? kindOf(t) === 'practice' || !!t.practice : kindOf(t) === tab);
+/** "Due 24 Dec" / "Due today" / "Overdue by 2 days" for homework and assessments. */
+export function dueText(due, now = new Date()) {
+  const k = String(due || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!k) return '';
+  const d = new Date(Number(k[1]), Number(k[2]) - 1, Number(k[3]));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((d - today) / 864e5);
+  if (days === 0) return 'Due today';
+  if (days === 1) return 'Due tomorrow';
+  if (days < 0) return `Overdue by ${-days} ${days === -1 ? 'day' : 'days'}`;
+  return `Due ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+}
+/** Subjects used by these papers, sorted, without blanks or case duplicates. */
+export const subjectsOf = (tests) => [...new Map(tests.map((t) => String(t.subject || '').trim()).filter(Boolean).map((s) => [s.toLowerCase(), s])).values()].sort((a, b) => a.localeCompare(b));

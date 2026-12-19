@@ -8,7 +8,7 @@ import { fileToText } from '../../lib/pdfText.js';
 import { DEMO_REQUEST } from '../../lib/demoData.js';
 import { toast } from '../../ui/feedback.jsx';
 import { Field } from './Account.jsx';
-import { className, go, BOARDS } from '../util.js';
+import { className, go, BOARDS, KINDS } from '../util.js';
 
 export default function NewTest({ store }) {
   const [classes, setClasses] = useState([]);
@@ -21,7 +21,9 @@ export default function NewTest({ store }) {
   const [written, setWritten] = useState(4);
   const [mcq, setMcq] = useState(2);
   const [marks, setMarks] = useState(20);
-  const [minutes, setMinutes] = useState(30);
+  const [kind, setKind] = useState(() => (KINDS.some((k) => k.key === new URLSearchParams(window.location.search).get('kind')) ? new URLSearchParams(window.location.search).get('kind') : 'test'));
+  const [due, setDue] = useState('');
+  const [minutes, setMinutes] = useState(() => (['homework', 'practice'].includes(new URLSearchParams(window.location.search).get('kind')) ? 0 : 30));
   const [ai, setAi] = useState(null);
   const [busy, setBusy] = useState('');
   const [errors, setErrors] = useState({});
@@ -52,7 +54,8 @@ export default function NewTest({ store }) {
   const create = async (fields) => {
     const t = await store.saveTest({
       class_id: classId || null, subject, board, chapters, syllabus, language: 'en-IN',
-      duration_min: Number(minutes) || 0, extra_time: true, total_marks: Number(marks) || 0, ...fields,
+      duration_min: Number(minutes) || 0, extra_time: true, total_marks: Number(marks) || 0,
+      kind, due_at: ['homework', 'assessment'].includes(kind) && due ? due : null, practice: kind === 'practice', ...fields,
     });
     go(`/test/${t.id}`);
   };
@@ -179,10 +182,10 @@ export default function NewTest({ store }) {
 
   return (
     <>
-      <a className="ui-back" href="/teacher/tests">← All tests</a>
+      <a className="ui-back" href="/teacher/tests">← All work</a>
       <div className="c-head">
         <div>
-          <h1>New test</h1>
+          <h1>New {KINDS.find((k) => k.key === kind).label.toLowerCase()}</h1>
           <p className="muted">Three steps. Nothing reaches students until you check and publish it.</p>
         </div>
         <button type="button" className="ui-linkbtn" onClick={demoFill}>Fill in a sample</button>
@@ -191,6 +194,22 @@ export default function NewTest({ store }) {
       <ol className="nt-steps">
         <li className="nt-step">
           <h2><span className="nt-n" aria-hidden="true">1</span>What to test</h2>
+          <div className="nt-kinds" role="radiogroup" aria-label="Type of work">
+            {KINDS.map((k) => (
+              <button key={k.key} type="button" role="radio" aria-checked={kind === k.key} className={kind === k.key ? 'on' : ''}
+                onClick={() => { setKind(k.key); if (k.key === 'homework' || k.key === 'practice') setMinutes(0); else if (!minutes) setMinutes(30); }}>
+                <strong>{k.label}</strong>
+                <small>{{ test: 'Timed, marked, results published', homework: 'No timer, with a due date', assessment: 'Marked, with a due date', practice: 'For practice: no timer, no results to publish' }[k.key]}</small>
+              </button>
+            ))}
+          </div>
+          {['homework', 'assessment'].includes(kind) && (
+            <div className="nt-fields nt-due">
+              <Field label="Due date (optional)" id="nt-due">
+                <input id="nt-due" type="date" value={due} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDue(e.target.value)} />
+              </Field>
+            </div>
+          )}
           <div className="nt-fields">
             <Field label="Class" id="nt-class" error={errors.classId}>
               <select id="nt-class" value={classId} onChange={(e) => { setClassId(e.target.value); setErrors({}); }} aria-invalid={!!errors.classId} aria-describedby={errors.classId ? 'nt-class-err' : undefined}>

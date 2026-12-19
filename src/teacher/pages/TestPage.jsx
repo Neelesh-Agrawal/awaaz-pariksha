@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { validatePaper } from '../../../shared/paperAgent.js';
 import { OPTION_LETTERS } from '../../data/questions.js';
 import { toast, confirmDialog } from '../../ui/feedback.jsx';
-import { className, go, spacedCode } from '../util.js';
+import { className, go, spacedCode, KINDS, kindOf, kindLabel, dueText } from '../util.js';
 
 const blankQuestion = () => ({ type: 'text', text: '', marks: 2, chapter: '', concept: '', options: [], answer_index: -1, rubric: [{ point: '', marks: 2 }], model_answer: '' });
 const LANG_LABEL = { 'hi-IN': 'Hindi', 'ta-IN': 'Tamil', 'ml-IN': 'Malayalam', 'te-IN': 'Telugu', 'kn-IN': 'Kannada' };
@@ -357,6 +357,17 @@ export default function TestPage({ store, id, reload }) {
               {classes.map((c) => <option key={c.id} value={c.id}>{className(c)}</option>)}
             </select>
           )}
+        </div>
+        <div className="tp2-fact">
+          <span className="tp2-k">Type</span>
+          {published ? <span className="tp2-v">{kindLabel(t)}</span> : (
+            <select aria-label="Type of work" value={kindOf(t)} onChange={(e) => edit({ kind: e.target.value, ...(e.target.value === 'practice' ? { practice: true } : {}), ...(['homework', 'practice'].includes(e.target.value) ? { duration_min: 0 } : {}) })}>
+              {KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+            </select>
+          )}
+          {['homework', 'assessment'].includes(kindOf(t)) && (published
+            ? <small className="tp2-sub">{t.due_at ? dueText(t.due_at) : 'No due date'}</small>
+            : <label className="tp2-sub tp2-due">Due <input type="date" aria-label="Due date" value={t.due_at || ''} onChange={(e) => edit({ due_at: e.target.value || null })} /></label>)}
         </div>
         <div className="tp2-fact">
           <span className="tp2-k">Subject</span>
