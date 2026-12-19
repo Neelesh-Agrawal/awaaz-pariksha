@@ -1565,21 +1565,275 @@ function Ring({ value, total, label, size = 92 }) {
   );
 }
 
+const PERIODS = [
+  { key: 'all', label: 'All time', days: 0 },
+  { key: '7', label: 'Last 7 days', days: 7 },
+  { key: '30', label: 'Last 30 days', days: 30 },
+  { key: '90', label: 'Last 3 months', days: 90 },
+];
+const AN_TABS = [
+  { key: 'summary', label: 'Summary' },
+  { key: 'paper', label: 'By paper' },
+  { key: 'student', label: 'By student' },
+  { key: 'topic', label: 'By topic' },
+];
+const pctOf = (got, max) => (max ? Math.round((got / max) * 100) : null);
+
+/** Every marked answer sheet in these papers: { t, a, student, got, max, pct, rows }. */
+function markedSheets(papers, attempts, marks, students) {
+  const out = [];
+  for (const t of papers) {
+    const qs = t.questions || [];
+    const max = maxOf(qs);
+    const roster = students?.[t.class_id] || [];
+    for (const a of attempts.filter((x) => x.test_id === t.id && x.submitted_at)) {
+      const rows = marks.filter((m) => m.attempt_id === a.id);
+      if (!settledRows(rows, qs.length)) continue;
+      const got = totalOf(rows);
+      out.push({ t, a, student: roster.find((x) => x.id === a.student_id), got, max, pct: pctOf(got, max), rows });
+    }
+  }
+  return out;
+}
+
+/** Topics across papers: each question's "concept tested", averaged over marked sheets. */
+function topicRows(sheets) {
+  const m = new Map();
+  for (const sh of sheets) {
+    (sh.t.questions || []).forEach((q, i) => {
+      const r = sh.rows.find((x) => x.question_no === i + 1);
+      if (!r) return;
+      const key = (q.concept || q.chapter || '').trim() || 'No topic set';
+      const row = m.get(key.toLowerCase()) || { topic: key, got: 0, max: 0, answers: 0, papers: new Set(), chapter: q.chapter || '' };
+      row.got += Number(r.teacher_marks ?? r.ai_marks) || 0;
+      row.max += Number(q.marks) || 0;
+      row.answers++;
+      row.papers.add(sh.t.id);
+      m.set(key.toLowerCase(), row);
+    });
+  }
+  return [...m.values()].map((r) => ({ ...r, papers: r.papers.size, pct: pctOf(r.got, r.max) })).sort((x, y) => (x.pct ?? 101) - (y.pct ?? 101));
+}
+
+/** One row per student across papers: how many, average share, first and last, weakest topic. */
+function studentRowsOf(sheets) {
+  const m = new Map();
+  for (const sh of sheets) {
+    const id = sh.a.student_id;
+    const row = m.get(id) || { id, student: sh.student, classId: sh.t.class_id, list: [] };
+    row.list.push(sh);
+    m.set(id, row);
+  }
+  return [...m.values()].map((r) => {
+    const list = [...r.list].sort((x, y) => Date.parse(x.a.submitted_at) - Date.parse(y.a.submitted_at));
+    const got = list.reduce((s0, x) => s0 + x.got, 0);
+    const max = list.reduce((s0, x) => s0 + x.max, 0);
+    const weak = topicRows(list).find((x) => x.pct != null && x.topic !== 'No topic set');
+    return { ...r, list, n: list.length, pct: pctOf(got, max), first: list[0]?.pct, last: list[list.length - 1], weakest: weak?.topic || '' };
+  });
+}
+
+function Bar({ pct }) {
+  return <span className="an2-bar" aria-hidden="true"><span style={{ width: `${pct || 0}%` }} className={pct != null && pct < 50 ? 'low' : ''} /></span>;
+}
+
 function AnalyticsTab({ data }) {
-  const { tests, classes, attempts, counts, marks, loaded } = data;
-  const live = tests.filter((t) => t.status === 'published');
+  const { tests, classes, attempts, counts, marks, loaded, practice = [] } = data;
+  const [view, setView] = useSessionState('awaaz.an.view', 'summary');
+  const [kind, setKind] = useSessionState('awaaz.an.kind', 'all');
+  const [subject, setSubject] = useSessionState('awaaz.work.subject', '');
+  const [classId, setClassId] = useSessionState('awaaz.work.class', '');
+  const [period, setPeriod] = useSessionState('awaaz.an.period', 'all');
   const [pick, setPick] = useState('');
+  const [find, setFind] = useState('');
+  const [sort, setSort] = useState('low');
   if (!loaded) return <p className="muted">Loading…</p>;
+  const live = tests.filter((t) => t.status === 'published');
   if (!live.length) {
     return (
       <>
         <PageHead title="Analytics" />
-        <Empty title="Nothing to show yet">Publish a test. As students submit and you approve marks, this page shows how the class did and what to teach again.</Empty>
+        <Empty title="Nothing to show yet">Publish a test or homework. As students submit and you approve marks, this page shows how each class did, who needs help and which topics to teach again.</Empty>
       </>
     );
   }
-  const withMarks = live.filter((t) => testInsights(t, attempts, marks).marked > 0);
-  const chosen = live.find((t) => t.id === pick) || withMarks[0] || live[0];
+  const days = PERIODS.find((p) => p.key === period)?.days || 0;
+  const since = days ? Date.now() - days * 864e5 : 0;
+  const papers = live
+    .filter((t) => inKind(t, kind))
+    .filter((t) => !subject || String(t.subject || '').trim().toLowerCase() === subject)
+    .filter((t) => !classId || t.class_id === classId)
+    .filter((t) => !since || Date.parse(t.published_at || t.updated_at || t.created_at || 0) >= since || attempts.some((a) => a.test_id === t.id && Date.parse(a.submitted_at || 0) >= since));
+  const sheets = markedSheets(papers, attempts, marks, data.students);
+  const subsAll = attempts.filter((a) => a.submitted_at && papers.some((t) => t.id === a.test_id));
+  // Practice papers are not handed in, so they do not count as seats.
+  const seats = papers.filter((t) => kindOf(t) !== 'practice').reduce((s0, t) => s0 + (counts[t.class_id] || 0), 0);
+  const avgPct = sheets.length ? Math.round(sheets.reduce((s0, x) => s0 + (x.pct || 0), 0) / sheets.length) : null;
+  const topics = topicRows(sheets);
+  const people = studentRowsOf(sheets);
+  const prac = practice.filter((p) => papers.some((t) => t.id === p.test_id) && (!since || Date.parse(p.submitted_at) >= since));
+  const filtered = kind !== 'all' || subject || classId || period !== 'all';
+  const perPaper = papers.map((t) => {
+    const mine = sheets.filter((x) => x.t.id === t.id);
+    const subs = subsAll.filter((a) => a.test_id === t.id).length;
+    return { t, subs, size: counts[t.class_id] || 0, marked: mine.length, pct: mine.length ? Math.round(mine.reduce((s0, x) => s0 + (x.pct || 0), 0) / mine.length) : null };
+  });
+  const clsName = (id) => className(classes.find((c) => c.id === id));
+
+  return (
+    <div className="an2">
+      <div className="an2-head">
+        <div>
+          <p className="an2-eyebrow">Analytics</p>
+          <h1>How your classes are doing</h1>
+        </div>
+      </div>
+      <div className="tl-bar an3-filters" role="group" aria-label="Filters">
+        <label className="tl-sort"><span>Type</span>
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="all">All work</option>
+            {KINDS.map((k) => <option key={k.key} value={k.key}>{k.plural}</option>)}
+          </select>
+        </label>
+        <WorkFilters tests={live} classes={classes} subject={subject} setSubject={setSubject} classId={classId} setClassId={setClassId} />
+        <label className="tl-sort"><span>When</span>
+          <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+            {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+        </label>
+        {filtered && <button type="button" className="ui-linkbtn" onClick={() => { setKind('all'); setSubject(''); setClassId(''); setPeriod('all'); }}>Clear filters</button>}
+      </div>
+      <div className="wk-tabs" role="tablist" aria-label="View">
+        {AN_TABS.map((x) => <button key={x.key} type="button" role="tab" aria-selected={view === x.key} className={view === x.key ? 'on' : ''} onClick={() => setView(x.key)}>{x.label}</button>)}
+      </div>
+
+      {!papers.length ? (
+        <section className="an2-card an2-empty"><h2>Nothing matches these filters</h2><p className="muted">Change or clear the filters above.</p></section>
+      ) : view === 'summary' ? (
+        <>
+          <div className="an2-kpis">
+            <section className="an2-card an2-kpi" aria-label="Papers">
+              <p className="an2-label">Papers</p>
+              <p className="an2-big">{papers.length}</p>
+              <p className="an2-cap">{KINDS.map((k) => ({ k, n: papers.filter((t) => kindOf(t) === k.key).length })).filter((x) => x.n).map((x) => `${x.n} ${x.n === 1 ? x.k.label.toLowerCase() : x.k.plural.toLowerCase()}`).join(' · ')}</p>
+            </section>
+            <section className="an2-card an2-kpi is-ring" aria-label="Handed in">
+              <Ring value={subsAll.length} total={seats} label={`${subsAll.length} of ${seats} handed in`} />
+              <div><p className="an2-label">Handed in</p><p className="an2-big">{subsAll.length}<small> / {seats}</small></p></div>
+            </section>
+            <section className="an2-card an2-kpi" aria-label="Average score">
+              <p className="an2-label">Average score</p>
+              {avgPct != null ? <p className="an2-big">{avgPct}<small>%</small></p> : <p className="an2-wait">After marks are approved</p>}
+              {avgPct != null && <span className="an2-meter" aria-hidden="true"><span style={{ width: `${avgPct}%` }} /></span>}
+              <p className="an2-cap">{sheets.length} marked of {subsAll.length}</p>
+            </section>
+            <section className="an2-card an2-kpi" aria-label="Practice">
+              <p className="an2-label">Practice</p>
+              <p className="an2-big">{prac.length}</p>
+              <p className="an2-cap">{(() => { const n = new Set(prac.map((p) => p.student_id)).size; return `by ${n} ${n === 1 ? 'student' : 'students'}`; })()}</p>
+            </section>
+          </div>
+          {!sheets.length ? (
+            <section className="an2-card an2-empty">
+              <h2>Approve marks to see more</h2>
+              <p className="muted">Once marks are approved in Results, this page shows who needs help and which topics to teach again.</p>
+              <a className="btn primary" href="/teacher/results">Open results</a>
+            </section>
+          ) : (
+            <div className="an3-grid">
+              <section className="an2-card" aria-labelledby="an3-topics">
+                <div className="an2-card-head"><h2 id="an3-topics">Topics to teach again</h2><button type="button" className="ui-linkbtn" onClick={() => setView('topic')}>All topics</button></div>
+                <ol className="an3-rows">
+                  {topics.slice(0, 5).map((x) => <li key={x.topic}><span className="an3-name">{x.topic}<small>{x.answers} answers · {x.papers} {x.papers === 1 ? 'paper' : 'papers'}</small></span><span className="an3-val"><strong>{x.pct}%</strong><Bar pct={x.pct} /></span></li>)}
+                </ol>
+              </section>
+              <section className="an2-card" aria-labelledby="an3-help">
+                <div className="an2-card-head"><h2 id="an3-help">Students who need help</h2><button type="button" className="ui-linkbtn" onClick={() => { setSort('low'); setView('student'); }}>All students</button></div>
+                {people.filter((x) => x.pct < 50).length ? (
+                  <ol className="an3-rows">
+                    {people.filter((x) => x.pct < 50).sort((x, y) => x.pct - y.pct).slice(0, 6).map((x) => <li key={x.id}><span className="an3-name">{x.student?.name || 'Student'}<small>{clsName(x.classId)}{x.weakest ? ` · weakest: ${x.weakest}` : ''}</small></span><span className="an3-val"><strong>{x.pct}%</strong><Bar pct={x.pct} /></span></li>)}
+                  </ol>
+                ) : <p className="muted">No student is under half marks.</p>}
+              </section>
+              <section className="an2-card an3-wide" aria-labelledby="an3-papers">
+                <div className="an2-card-head"><h2 id="an3-papers">Papers</h2><button type="button" className="ui-linkbtn" onClick={() => setView('paper')}>Open a paper</button></div>
+                <ol className="an3-rows">
+                  {[...perPaper].sort((x, y) => (x.pct ?? 101) - (y.pct ?? 101)).slice(0, 8).map((x) => (
+                    <li key={x.t.id}>
+                      <span className="an3-name"><button type="button" className="ui-linkbtn" onClick={() => { setPick(x.t.id); setView('paper'); }}>{x.t.title}</button><small>{kindLabel(x.t)} · {clsName(x.t.class_id)} · {kindOf(x.t) === 'practice' ? `${practice.filter((p) => p.test_id === x.t.id).length} practices` : `${x.subs}/${x.size} handed in`}</small></span>
+                      <span className="an3-val">{x.pct == null ? <span className="muted an3-none">{kindOf(x.t) === 'practice' ? 'practice' : 'not marked'}</span> : <><strong>{x.pct}%</strong><Bar pct={x.pct} /></>}</span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            </div>
+          )}
+        </>
+      ) : view === 'paper' ? (
+        <PaperDetail papers={papers} pick={pick} setPick={setPick} data={data} />
+      ) : view === 'student' ? (
+        <section className="an2-card" aria-labelledby="an3-st">
+          <div className="an2-card-head">
+            <h2 id="an3-st">Students</h2>
+            <span className="an3-tools">
+              <label className="tl-find"><Icon name="search" size={16} /><span className="sr-only">Find a student</span><input type="search" placeholder="Find a student" value={find} onChange={(e) => setFind(e.target.value)} /></label>
+              <label className="tl-sort"><span>Sort</span><select value={sort} onChange={(e) => setSort(e.target.value)}><option value="low">Lowest first</option><option value="high">Highest first</option><option value="name">Name</option><option value="change">Biggest drop</option></select></label>
+            </span>
+          </div>
+          {people.length ? (
+            <table className="tl-table an3-table">
+              <thead><tr><th>Student</th><th>Class</th><th>Papers</th><th>Average</th><th>Latest</th><th>Weakest topic</th></tr></thead>
+              <tbody>
+                {people
+                  .filter((x) => !find.trim() || `${x.student?.name || ''} ${x.student?.roll || ''}`.toLowerCase().includes(find.trim().toLowerCase()))
+                  .sort((x, y) => (sort === 'high' ? y.pct - x.pct : sort === 'name' ? String(x.student?.name).localeCompare(String(y.student?.name)) : sort === 'change' ? ((x.last?.pct ?? 0) - (x.first ?? 0)) - ((y.last?.pct ?? 0) - (y.first ?? 0)) : x.pct - y.pct))
+                  .map((x) => {
+                    const change = x.n > 1 && x.last?.pct != null && x.first != null ? x.last.pct - x.first : null;
+                    return (
+                      <tr key={x.id}>
+                        <td className="tl-title">{x.student?.name || 'Student'}<small>Roll {x.student?.roll || '—'}</small></td>
+                        <td data-label="Class">{clsName(x.classId)}</td>
+                        <td data-label="Papers" className="tl-num">{x.n}</td>
+                        <td data-label="Average"><span className="an3-val"><strong className={x.pct < 50 ? 'an3-low' : ''}>{x.pct}%</strong><Bar pct={x.pct} /></span></td>
+                        <td data-label="Latest"><a href={`/teacher/results/${x.last.t.id}/${x.last.a.id}`}>{x.last.pct}%</a>{change != null && <small className={change < 0 ? 'an3-down' : 'an3-up'}> {change > 0 ? '▲' : change < 0 ? '▼' : '='}{change ? ` ${Math.abs(change)}` : ''}</small>}<small className="an3-sub">{x.last.t.title}</small></td>
+                        <td data-label="Weakest topic">{x.weakest || <span className="muted">—</span>}</td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          ) : <p className="muted">No marked answer sheets for these filters yet.</p>}
+        </section>
+      ) : (
+        <section className="an2-card" aria-labelledby="an3-tp">
+          <div className="an2-card-head"><h2 id="an3-tp">Topics</h2><span className="an2-cap">from each question’s “concept tested”, lowest first</span></div>
+          {topics.length ? (
+            <table className="tl-table an3-table">
+              <thead><tr><th>Topic</th><th>Chapter</th><th>Answers</th><th>Papers</th><th>Average</th></tr></thead>
+              <tbody>
+                {topics.map((x) => (
+                  <tr key={x.topic}>
+                    <td className="tl-title">{x.topic}</td>
+                    <td data-label="Chapter">{x.chapter || <span className="muted">—</span>}</td>
+                    <td data-label="Answers" className="tl-num">{x.answers}</td>
+                    <td data-label="Papers" className="tl-num">{x.papers}</td>
+                    <td data-label="Average"><span className="an3-val"><strong className={x.pct < 50 ? 'an3-low' : ''}>{x.pct}%</strong><Bar pct={x.pct} /></span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="muted">No marked answers for these filters yet. Topics come from each question’s “concept tested”.</p>}
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** One paper in depth: the old analytics page, for the papers that match the filters. */
+function PaperDetail({ papers, pick, setPick, data }) {
+  const { classes, attempts, counts, marks } = data;
+  const withMarks = papers.filter((t) => testInsights(t, attempts, marks).marked > 0);
+  const chosen = papers.find((t) => t.id === pick) || withMarks[0] || papers[0];
   const ins = testInsights(chosen, attempts, marks, data.students);
   const size = counts[chosen.class_id] || 0;
   const subs = attempts.filter((a) => a.test_id === chosen.id && a.submitted_at);
@@ -1589,15 +1843,15 @@ function AnalyticsTab({ data }) {
   const avgPct = ins.marked && ins.max ? Math.round((ins.avg / ins.max) * 100) : null;
   return (
     <div className="an2">
-      <div className="an2-head">
+      <div className="an2-head an2-subhead">
         <div>
-          <p className="an2-eyebrow">Analytics · {className(cls)}</p>
-          <h1>{chosen.title}</h1>
+          <p className="an2-eyebrow">{kindLabel(chosen)} · {className(cls)}{chosen.subject ? ` · ${chosen.subject}` : ''}</p>
+          <h2 className="an2-title">{chosen.title}</h2>
         </div>
         <label className="an2-pick">
-          <span className="sr-only">Choose a test</span>
+          <span className="sr-only">Choose a paper</span>
           <select value={chosen.id} onChange={(e) => setPick(e.target.value)}>
-            {live.map((t) => <option key={t.id} value={t.id}>{t.title} · {className(classes.find((c) => c.id === t.class_id))}</option>)}
+            {papers.map((t) => <option key={t.id} value={t.id}>{t.title} · {className(classes.find((c) => c.id === t.class_id))}</option>)}
           </select>
         </label>
       </div>

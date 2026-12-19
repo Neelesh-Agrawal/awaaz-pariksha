@@ -560,3 +560,26 @@ select.tp2-chip-sel { min-height: 28px !important; padding: 0 28px 0 12px !impor
 .pr-ev q { color: var(--ink-3); }
 @media (max-width: 640px) { .pr-head { grid-template-columns: minmax(0, 1fr) auto; } .pr-head .pr-meta:nth-of-type(2), .pr-chev { display: none; } }
 .ov-st.is-practised { background: #fdf2dc; color: #8a5a00; }
+
+/* Analytics v4: filters, tabs, summary grid, student and topic tables */
+.an3-filters { margin: 6px 0 4px; }
+.an3-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.an3-wide { grid-column: 1 / -1; }
+@media (max-width: 900px) { .an3-grid { grid-template-columns: 1fr; } }
+.an3-rows { list-style: none; margin: 8px 0 0; padding: 0; display: grid; }
+.an3-rows li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 34%); gap: 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.an3-rows li:first-child { border-top: 0; }
+.an3-name { display: grid; min-width: 0; }
+.an3-name small, .an3-sub { color: var(--ink-3); font-size: .82rem; }
+.an3-sub { display: block; }
+.an3-name .ui-linkbtn { text-align: left; padding: 0; }
+.an3-val { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; }
+.an3-val .an2-bar { margin: 0; }
+.an3-low { color: var(--red, #b3261e); }
+.an3-down { color: var(--red, #b3261e); font-weight: 700; }
+.an3-up { color: var(--green, #1b6b3a); font-weight: 700; }
+.an3-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.an3-table { margin-top: 10px; }
+.an2-subhead { margin-top: 4px; }
+.an2-title { margin: 0; font-size: 1.35rem; }
+.an3-none { grid-column: 1 / -1; white-space: nowrap; }
