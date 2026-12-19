@@ -218,6 +218,7 @@ export function studentChoice(text) {
 
 // ── teacher dashboard ──
 const TABS = [
+  ['bank', /\b(question bank|bank|pyqs?|p y q|past papers?|previous year( papers?| questions?)?)\b/],
   ['analytics', /\b(analytics|analysis|how did (the|my) class do|class (performance|report)|statistics|stats|overview)\b/],
   ['results', /\b(results?|submissions?|who (has )?submitted|answer sheets?|marks?)\b/],
   ['tests', /\b(tests|papers|question papers|exams)\b/],
@@ -294,7 +295,7 @@ export function teacherCommand(text, ctx = {}) {
     if (test && (!cls || test.score >= 0.75)) return { type: 'go', path: `/test/${test.x.id}`, label: test.x.title };
     if (cls) return { type: 'go', path: `/class/${cls.c.id}`, label: `${cls.c.name} ${cls.c.section || ''}`.trim() };
   }
-  for (const [tab, re] of TABS) if (re.test(t)) return { type: 'go', path: `/${tab}`, label: tab[0].toUpperCase() + tab.slice(1) };
+  for (const [tab, re] of TABS) if (re.test(t)) return { type: 'go', path: `/${tab}`, label: tab === 'bank' ? 'Question bank' : tab[0].toUpperCase() + tab.slice(1) };
   return null;
 }
 

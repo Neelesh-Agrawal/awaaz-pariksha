@@ -186,3 +186,13 @@ describe('test page by voice', () => {
     expect(tp('how many questions')).toMatchObject({ op: 'summary' });
   });
 });
+
+describe('question bank by voice', () => {
+  it('opens the bank for "question bank", "PYQs" and "past papers"', async () => {
+    const { teacherCommand } = await import('./voiceNav.js');
+    for (const s of ['open the question bank', 'show PYQs', 'past papers', 'previous year questions']) {
+      expect(teacherCommand(s, { classes: [], tests: [] })).toMatchObject({ type: 'go', path: '/bank' });
+    }
+    expect(teacherCommand('open tests', { classes: [], tests: [] })).toMatchObject({ type: 'go', path: '/tests' });
+  });
+});

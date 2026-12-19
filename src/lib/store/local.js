@@ -61,6 +61,30 @@ export function createLocalStore(storage = globalThis.localStorage) {
 
   return {
     mode: 'local',
+    /** Question bank: past papers this school uploaded, newest first. */
+    async listBankPapers() {
+      return [...(read().bankPapers || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    },
+    async saveBankPaper(paper) {
+      return change((db) => {
+        needTeacher(db);
+        db.bankPapers = db.bankPapers || [];
+        if (paper.id) {
+          const i = db.bankPapers.findIndex((x) => x.id === paper.id);
+          if (i < 0) throw new Error('That past paper is no longer here.');
+          db.bankPapers[i] = { ...db.bankPapers[i], ...paper };
+          return db.bankPapers[i];
+        }
+        const row = { title: '', subject: '', grade: '', board: '', year: null, questions: [], ...paper, id: uid(), school_id: db.school.id, created_at: new Date().toISOString() };
+        db.bankPapers.push(row);
+        return row;
+      });
+    },
+    async deleteBankPaper(id) {
+      change((db) => {
+        db.bankPapers = (db.bankPapers || []).filter((x) => x.id !== id);
+      });
+    },
     /** Every saved practice, newest first: { id, test_id, student_id, submitted_at, data, marks }. */
     async listPracticeAttempts() {
       return readPractice().sort((a, b) => String(b.submitted_at).localeCompare(String(a.submitted_at)));

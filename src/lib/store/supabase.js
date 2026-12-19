@@ -187,6 +187,26 @@ export async function createSupabaseStore(url, anonKey) {
       fail(error, 'Unpublishing');
     },
     /** Every student attempt in this school: who joined, who submitted, and the seal. */
+    /** Question bank: past papers this school uploaded, newest first. */
+    async listBankPapers() {
+      const { data, error } = await sb.from('bank_papers').select('*').order('created_at', { ascending: false });
+      fail(error, 'Reading the question bank');
+      return data || [];
+    },
+    async saveBankPaper(paper) {
+      const fields = { ...paper };
+      delete fields.id;
+      delete fields.school_id;
+      delete fields.created_at;
+      const q = paper.id ? sb.from('bank_papers').update(fields).eq('id', paper.id) : sb.from('bank_papers').insert(fields);
+      const { data, error } = await q.select().single();
+      fail(error, 'Saving the past paper');
+      return data;
+    },
+    async deleteBankPaper(id) {
+      const { error } = await sb.from('bank_papers').delete().eq('id', id);
+      fail(error, 'Deleting the past paper');
+    },
     /** Every saved practice in this school, newest first. */
     async listPracticeAttempts() {
       const { data, error } = await sb.from('practice_attempts').select('id, test_id, student_id, submitted_at, data, marks').order('submitted_at', { ascending: false }).limit(500);

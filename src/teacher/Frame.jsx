@@ -26,6 +26,7 @@ const ICONS = {
   arrow: <path {...P} d="M5 12h14M13 6l6 6-6 6" />,
   check: <path {...P} d="M5 12.5l4.5 4.5L19 7.5" />,
   alert: <><path {...P} d="M12 4l9 16H3z" /><path {...P} d="M12 10v4M12 17h.01" /></>,
+  bank: <><path {...P} d="M4 6.5C4 5.1 5.1 4 6.5 4H11v15H6.5A2.5 2.5 0 0 1 4 16.5z" /><path {...P} d="M20 6.5C20 5.1 18.9 4 17.5 4H13v15h4.5a2.5 2.5 0 0 0 2.5-2.5z" /><path {...P} d="M7 8h1.5M7 11h1.5M15.5 8H17M15.5 11H17" /></>,
   clock: <><circle {...P} cx="12" cy="12" r="8.5" /><path {...P} d="M12 7.5V12l3 2" /></>,
   mic: <><rect {...P} x="9" y="3.5" width="6" height="11" rx="3" /><path {...P} d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" /></>,
   seal: <><path {...P} d="M12 3l7 3v5.5c0 4.2-3 7.5-7 9.5-4-2-7-5.3-7-9.5V6z" /><path {...P} d="M9 12l2 2 4-4" /></>,
@@ -47,6 +48,7 @@ export const NAV = [
   { id: 'tests', label: 'Tests', href: '/teacher/tests', icon: 'tests' },
   { id: 'results', label: 'Results', href: '/teacher/results', icon: 'results' },
   { id: 'analytics', label: 'Analytics', href: '/teacher/analytics', icon: 'analytics' },
+  { id: 'bank', label: 'Question bank', href: '/teacher/bank', icon: 'bank' },
 ];
 
 /** Where the teacher is, as a trail of links: Tests › Photosynthesis. */
@@ -67,6 +69,7 @@ export function crumbsFor(route, data) {
   if ((m = route.match(/^\/practice\/([\w-]+)/))) return [{ label: 'Results', href: '/teacher/results' }, { label: `Practice: ${t(m[1])?.title || 'paper'}` }];
   if (route === '/results') return [{ label: 'Results' }];
   if (route === '/analytics') return [{ label: 'Analytics' }];
+  if (route === '/bank') return [{ label: 'Question bank' }];
   if (route === '/profile') return [{ label: 'Profile and settings' }];
   return [{ label: 'Overview', href: '/teacher' }];
 }

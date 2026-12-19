@@ -26,6 +26,7 @@ import ClassPage from './pages/ClassPage.jsx';
 import { gradeOf, splitClass, KINDS, kindOf, kindLabel, inKind, dueText, subjectsOf } from './util.js';
 import NewTest from './pages/NewTest.jsx';
 import PracticePage from './pages/PracticePage.jsx';
+import BankPage from './pages/BankPage.jsx';
 import TestPage from './pages/TestPage.jsx';
 import './teacher.css';
 import './pages/pages.css';
@@ -62,6 +63,7 @@ const tabOf = (route) => {
   if (/^\/(tests|new|test\/)/.test(route)) return 'tests';
   if (/^\/(results|practice\/)/.test(route)) return 'results';
   if (/^\/analytics/.test(route)) return 'analytics';
+  if (/^\/bank/.test(route)) return 'bank';
   if (/^\/(classes|class\/)/.test(route)) return 'classes';
   if (route === '/profile') return 'profile';
   return 'overview';
@@ -475,6 +477,7 @@ export default function TeacherApp() {
   else if (tab === 'tests') page = <TestsTab data={data} />;
   else if (tab === 'results') page = <ResultsTab data={data} />;
   else if (tab === 'analytics') page = <AnalyticsTab data={data} />;
+  else if (tab === 'bank') page = <BankPage store={store} data={data} />;
   else if (tab === 'classes') page = <ClassesTab store={store} data={data} say={say} reload={reload} />;
   else page = data.loaded ? <Overview me={me} data={data} todo={todo} settled={settledRows} /> : <OverviewSkeleton />;
 
